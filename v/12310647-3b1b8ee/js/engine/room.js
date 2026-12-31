@@ -1,0 +1,268 @@
+// 房間引擎：純邏輯、不碰網路也不碰畫面，所以同一份程式可以跑在
+// Cloudflare Durable Object、本機測試伺服器，或（備案）房主的瀏覽器裡。
+// 整個狀態都是 JSON，隨時可以存檔再還原。
+import micro from './games/micro.js';
+import pop from './games/pop.js';
+import kitchen from './games/kitchen.js';
+import draw from './games/draw.js';
+import color from './games/color.js';
+import red from './games/red.js';
+import night from './games/night.js';
+import blast from './games/blast.js';
+import kart from './games/kart.js';
+import trip from './games/trip.js';
+import slap from './games/slap.js';
+
+export const GAMES = { night, trip, kart, blast, slap, micro, pop, kitchen, draw, color, red };
+
+const MAX_PLAYERS = 20;
+const COLORS = 12;
+const HATS = 8;
+const HOST_GRACE = 12000;       // 房主斷線多久後換人
+const FORGET_AFTER = 20 * 60000; // 離線多久後從名單移除
+const PARTY_POINTS = [5, 4, 3, 2, 2];
+
+// 頒獎稱號：[統計項目, 稱號, 至少要多少]。照順序找最高的人，一人一個。
+const TITLES = [['escape', '內鬼演技派', 1], ['boom', '爆破專家', 1], ['shout', '大聲公', 3], ['color', '人體色票', 60], ['hunter', '名偵探', 1], ['guts', '膽大包天', 45], ['hands', '神之手', 3], ['caught', '停不下來', 1], ['fast', '手速怪物', 5], ['first', '常勝軍', 1], ['flop', '越挫越勇', 3]];
+
+const int = (v, max) => (Number.isInteger(v) && v >= 0 && v < max ? v : 0);
+
+export function cleanName(v) {
+  const s = String(v ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim();
+  return [...s].slice(0, 8).join('') || '神秘史萊姆';
+}
+
+export class Room {
+  /** env: { now():ms, send(pid,obj), changed(), random():0..1 } */
+  constructor(code, env, snapshot) {
+    this.env = env;
+    this.s = snapshot || {
+      code, phase: 'lobby', host: null, seq: 0,
+      players: {}, tokens: {},
+      gid: null, g: null, queue: [], last: null, played: 0,
+    };
+  }
+
+  // ---- 給遊戲模組用的工具 ----
+  now() { return this.env.now(); }
+  rand() { return this.env.random(); }
+  int(n) { return Math.floor(this.rand() * n); }
+  pick(a) { return a[this.int(a.length)]; }
+  shuffle(a) {
+    const b = [...a];
+    for (let i = b.length - 1; i > 0; i--) { const j = this.int(i + 1); [b[i], b[j]] = [b[j], b[i]]; }
+    return b;
+  }
+  on(pid) { return !!this.s.players[pid]?.on; }
+  online() { return Object.values(this.s.players).filter((p) => p.on && !p.tv).map((p) => p.id); }
+  event(obj, except) {
+    for (const p of Object.values(this.s.players)) if (p.on && p.id !== except) this.env.send(p.id, { t: 'e', ...obj });
+  }
+
+  /** 記下頒獎用的統計。max：只留最高值，否則累加 */
+  stat(pid, key, n = 1, max = false) {
+    const p = this.s.players[pid]; if (!p) return;
+    p.st ??= {}; p.st[key] = max ? Math.max(p.st[key] || 0, n) : (p.st[key] || 0) + n;
+  }
+  award() {
+    const out = {}, left = new Set(Object.values(this.s.players).filter((p) => p.tot > 0).map((p) => p.id));
+    for (const [k, title, min] of TITLES) {
+      const best = [...left].map((id) => [id, this.s.players[id].st?.[k] || 0]).sort((a, b) => b[1] - a[1])[0];
+      if (best && best[1] >= min) { out[best[0]] = title; left.delete(best[0]); }
+    }
+    for (const id of left) out[id] = '氣氛擔當';
+    this.s.awards = out;
+  }
+
+  /** 遊戲結束。scores: {pid: 分數}；coop: 全隊同分時給的派對分 */
+  finish(scores, { coop = null, extra = null, unit = '分' } = {}) {
+    const rows = Object.entries(scores)
+      .filter(([id]) => this.s.players[id])
+      .map(([id, score]) => ({ id, score: Math.round(score) }))
+      .sort((a, b) => b.score - a.score);
+    let rank = 0;
+    rows.forEach((r, i) => {
+      if (i === 0 || r.score !== rows[i - 1].score) rank = i;
+      r.rank = rank + 1;
+      r.pts = coop ?? (r.score > 0 || rank < 3 ? PARTY_POINTS[rank] ?? 1 : 1);
+      this.s.players[r.id].tot += r.pts;
+      if (coop === null && r.rank === 1) this.stat(r.id, 'first');
+    });
+    this.s.last = { gid: this.s.gid, rows, extra, unit, coop: coop !== null };
+    this.s.phase = 'result';
+    this.s.g = null;
+    this.s.played++;
+  }
+
+  // ---- 連線 ----
+  /** 回傳 {pid} 或 {err} */
+  join({ token, name, c, hat, tv }) {
+    token = String(token || '').slice(0, 64);
+    if (token.length < 8) return { err: 'bad' };
+    let pid = this.s.tokens[token];
+    if (pid && this.s.players[pid]) {
+      const p = this.s.players[pid];
+      p.on = true; p.off = 0; p.name = cleanName(name ?? p.name);
+    } else {
+      if (Object.values(this.s.players).filter((p) => !p.tv).length >= MAX_PLAYERS && !tv) return { err: 'full' };
+      pid = 'p' + (++this.s.seq);
+      this.s.tokens[token] = pid;
+      this.s.players[pid] = {
+        id: pid, name: tv ? '大螢幕' : cleanName(name), c: 0, hat: int(hat, HATS),
+        on: true, off: 0, tot: 0, ready: false, tv: !!tv,
+      };
+      this.setColor(pid, int(c, COLORS));
+      if (this.s.phase === 'play' && !tv) GAMES[this.s.gid].late?.(this, this.s.g, pid);
+    }
+    if (!this.s.host || !this.s.players[this.s.host]) if (!tv) this.s.host = pid;
+    this.dirty();
+    return { pid };
+  }
+
+  setColor(pid, want) {
+    const used = new Set(Object.values(this.s.players).filter((p) => p.id !== pid && !p.tv).map((p) => p.c));
+    let c = want;
+    for (let i = 0; i < COLORS && used.has(c); i++) c = (c + 1) % COLORS;
+    this.s.players[pid].c = c;
+  }
+
+  leave(pid) {
+    const p = this.s.players[pid];
+    if (!p || !p.on) return;
+    p.on = false; p.off = this.now(); p.ready = false;
+    if (this.s.phase === 'play') GAMES[this.s.gid].gone?.(this, this.s.g, pid);
+    if (this.s.phase === 'intro') this.checkReady();
+    this.dirty();
+  }
+
+  drop(pid) {
+    delete this.s.players[pid];
+    for (const [t, id] of Object.entries(this.s.tokens)) if (id === pid) delete this.s.tokens[t];
+    if (this.s.host === pid) this.s.host = this.online()[0] || null;
+  }
+
+  // ---- 玩家動作 ----
+  act(pid, m) {
+    const p = this.s.players[pid];
+    if (!p || !m || typeof m !== 'object') return;
+    const host = pid === this.s.host;
+    switch (m.k) {
+      case 'look':
+        if (Number.isInteger(m.c) && this.s.phase !== 'play') this.setColor(pid, int(m.c, COLORS));
+        if (Number.isInteger(m.hat)) p.hat = int(m.hat, HATS);
+        if (typeof m.name === 'string') p.name = cleanName(m.name);
+        break;
+      case 'ready':
+        if (this.s.phase !== 'intro') return;
+        p.ready = !!m.on; this.checkReady();
+        break;
+      case 'kick':
+        if (!host || m.pid === pid || !this.s.players[m.pid]) return;
+        this.env.send(m.pid, { t: 'err', code: 'kicked' });
+        if (this.s.phase === 'play') { this.s.players[m.pid].on = false; GAMES[this.s.gid].gone?.(this, this.s.g, m.pid); }
+        this.drop(m.pid);
+        break;
+      case 'host':
+        if (host && this.on(m.pid) && !this.s.players[m.pid].tv) this.s.host = m.pid;
+        break;
+      case 'open': // 選好遊戲，先看規則
+        if (!host || this.s.phase === 'play') return;
+        this.s.queue = (Array.isArray(m.list) ? m.list : [m.gid]).filter((x) => GAMES[x]).slice(0, 12);
+        this.next();
+        break;
+      case 'next':
+        if (!host || this.s.phase !== 'result') return;
+        this.next();
+        break;
+      case 'again':
+        if (!host || this.s.phase !== 'result' || !this.s.last) return;
+        this.s.queue.unshift(this.s.last.gid);
+        this.next();
+        break;
+      case 'opt': { // 規則頁的選項，例如長度
+        const o = GAMES[this.s.gid]?.opts?.[m.o]; if (!host || this.s.phase !== 'intro' || !o?.includes(m.v)) return;
+        this.s.opts ??= {}; (this.s.opts[this.s.gid] ??= {})[m.o] = m.v;
+        break;
+      }
+      case 'go':
+        if (host && this.s.phase === 'intro') this.begin();
+        break;
+      case 'lobby':
+        if (!host) return;
+        Object.assign(this.s, { phase: 'lobby', g: null, gid: null, queue: [], last: null });
+        break;
+      case 'podium':
+        if (host && this.s.phase !== 'play') { this.s.phase = 'podium'; this.s.queue = []; this.award(); }
+        break;
+      case 'reset':
+        if (!host || this.s.phase === 'play') return;
+        for (const q of Object.values(this.s.players)) { q.tot = 0; q.st = {}; }
+        Object.assign(this.s, { phase: 'lobby', g: null, gid: null, queue: [], last: null, played: 0 });
+        break;
+      case 'poke':
+        if (this.s.phase === 'lobby' && this.on(m.pid)) this.event({ k: 'poke', pid: m.pid });
+        return;
+      case 'cheer':
+        if (typeof m.e === 'number') this.event({ k: 'cheer', pid, e: int(m.e, 6) });
+        return;
+      default:
+        if (this.s.phase === 'play') GAMES[this.s.gid].act(this, this.s.g, pid, m);
+    }
+    this.dirty();
+  }
+
+  next() {
+    const gid = this.s.queue.shift();
+    if (!gid) { this.s.phase = 'podium'; this.award(); return; }
+    this.s.gid = gid; this.s.g = null; this.s.last = null; this.s.phase = 'intro';
+    for (const p of Object.values(this.s.players)) p.ready = false;
+  }
+
+  checkReady() {
+    const on = this.online();
+    if (on.length >= GAMES[this.s.gid].min && on.every((id) => this.s.players[id].ready)) this.begin();
+  }
+
+  begin() {
+    const ps = this.online();
+    if (ps.length < GAMES[this.s.gid].min) return;
+    this.s.phase = 'play';
+    this.s.g = { ps, opt: { ...this.s.opts?.[this.s.gid] } };
+    GAMES[this.s.gid].start(this, this.s.g);
+  }
+
+  // ---- 時間 ----
+  wakeAt() {
+    let t = Infinity;
+    if (this.s.phase === 'play' && this.s.g) t = GAMES[this.s.gid].wake?.(this, this.s.g) ?? this.s.g.until ?? Infinity;
+    const h = this.s.players[this.s.host];
+    if (h && !h.on && this.online().length) t = Math.min(t, h.off + HOST_GRACE);
+    return t;
+  }
+
+  wake() {
+    const now = this.now();
+    const h = this.s.players[this.s.host];
+    if ((!h || !h.on) && this.online().length && (!h || now >= h.off + HOST_GRACE)) this.s.host = this.online()[0];
+    for (const p of Object.values(this.s.players)) if (!p.on && now - p.off > FORGET_AFTER) this.drop(p.id);
+    if (this.s.phase === 'play' && this.s.g) {
+      const g = this.s.g;
+      const at = GAMES[this.s.gid].wake?.(this, g) ?? g.until ?? Infinity;
+      if (now >= at) GAMES[this.s.gid].tick(this, g, now);
+    }
+    this.dirty();
+  }
+
+  dirty() { this.env.changed(); }
+
+  // ---- 每位玩家看到的畫面資料 ----
+  view(pid) {
+    const s = this.s;
+    return {
+      t: 's', now: this.now(), code: s.code, phase: s.phase, host: s.host, you: pid,
+      players: Object.values(s.players).filter((p) => !p.tv).map((p) => ({ id: p.id, name: p.name, c: p.c, hat: p.hat, on: p.on, tot: p.tot, ready: p.ready })),
+      gid: s.gid, opt: s.opts?.[s.gid] || {}, queue: s.queue, last: s.last, played: s.played, awards: s.phase === 'podium' ? s.awards : null,
+      g: s.phase === 'play' && s.g ? GAMES[s.gid].view(this, s.g, pid) : null,
+    };
+  }
+}
