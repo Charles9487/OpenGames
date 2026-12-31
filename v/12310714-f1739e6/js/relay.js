@@ -121,11 +121,15 @@ export function savedRoom(code) { try { const s = JSON.parse(localStorage.getIte
 export function host(code, hello, on) {
   const snap = savedRoom(code), id = rid(4);
   let seq = 0, timer, flushing = false, dead = false, saving = null;
+  // 遊戲時鐘。房主接電話、鎖螢幕、重新整理時程式會整個停住，這段時間不算數，遊戲就像按了暫停
+  let off = snap?.clk ? Date.now() - snap.clk : 0, tickAt = Date.now();
+  const clock = () => { const t = Date.now(), gap = t - tickAt; tickAt = t; if (gap > 3500) { off += gap - 100; on.paused?.(gap); } return t - off; };
+  const pulse = setInterval(clock, 500);
   const last = new Map(), peers = new Map(); // peers: tag → {pid, at, n}
-  if (snap) for (const p of Object.values(snap.players)) if (p.on) { p.on = false; p.off = Date.now(); }
+  if (snap) for (const p of Object.values(snap.players)) if (p.on) { p.on = false; p.off = snap.clk || Date.now(); }
   const events = [];
   const env = {
-    now: () => Date.now(), random: Math.random,
+    now: clock, random: Math.random,
     send(pid, m) {
       if (pid === me) return void setTimeout(() => (m.t === 'e' ? on.event(m) : on.error(m.code)));
       if (m.t === 'err') { for (const [tag, p] of peers) if (p.pid === pid) { bus.send('a', { h: id, to: tag, err: m.code }); peers.delete(tag); } last.delete(pid); return; }
@@ -150,17 +154,17 @@ export function host(code, hello, on) {
     }
     pids.forEach((x, i) => last.set(x, F[i]));
     const ev = events.splice(0);
-    if (Object.keys(all).length || Object.keys(p).length || ev.length) bus.send('a', { h: id, n: ++seq, now: Date.now(), all, p, ev: ev.map((e) => [e.m, e.to.length >= pids.length ? 0 : e.to]) });
+    if (Object.keys(all).length || Object.keys(p).length || ev.length) bus.send('a', { h: id, n: ++seq, z: off, now: clock(), all, p, ev: ev.map((e) => [e.m, e.to.length >= pids.length ? 0 : e.to]) });
     clearTimeout(timer);
-    const at = room.wakeAt(); if (at !== Infinity) timer = setTimeout(() => room.wake(), Math.max(5, at - Date.now()));
+    const at = room.wakeAt(); if (at !== Infinity) timer = setTimeout(() => room.wake(), Math.max(5, at - clock()));
     if (!saving) saving = setTimeout(save, 400);
   }
   function save() {
     clearTimeout(saving); saving = null; if (dead) return;
-    try { localStorage.setItem(SAVE, JSON.stringify({ code, at: Date.now(), snap: room.s })); } catch { /* 無痕模式 */ }
+    try { localStorage.setItem(SAVE, JSON.stringify({ code, at: Date.now(), snap: { ...room.s, clk: clock() } })); } catch { /* 無痕模式 */ }
   }
   addEventListener('pagehide', save);
-  const full = (tag, pid) => { const f = flat(room.view(pid)); last.set(pid, f); bus.send('a', { h: id, to: tag, n: seq, now: Date.now(), full: f }); };
+  const full = (tag, pid) => { const f = flat(room.view(pid)); last.set(pid, f); bus.send('a', { h: id, to: tag, n: seq, z: off, now: clock(), full: f }); };
 
   // 即時位置：收集每個人最新的一筆，每 66 毫秒一起轉給大家
   const spots = {}; let moved = false;
@@ -170,15 +174,15 @@ export function host(code, hello, on) {
   const bus = new Bus('h', (m) => {
     if (!m.tag) return;
     const peer = peers.get(m.tag);
-    if (peer) peer.at = Date.now();
+    if (peer) peer.at = clock();
     if (m.t === 'f') return void (peer && setSpot(peer.pid, m.d));
-    if (m.t === 'ping') bus.send('a', { h: id, to: m.tag, pong: m.c, now: Date.now(), known: !!peer });
+    if (m.t === 'ping') bus.send('a', { h: id, to: m.tag, pong: m.c, z: off, now: clock(), known: !!peer });
     if (m.t === 'join') {
       if (peer && room.s.players[peer.pid]?.on) return full(m.tag, peer.pid); // 重送的加入訊息
       const r = room.join(m);
       if (r.err) return bus.send('a', { h: id, to: m.tag, err: r.err });
       for (const [tag, x] of peers) if (x.pid === r.pid && tag !== m.tag) { bus.send('a', { h: id, to: tag, err: 'moved' }); peers.delete(tag); }
-      peers.set(m.tag, { pid: r.pid, at: Date.now(), n: new Set() });
+      peers.set(m.tag, { pid: r.pid, at: clock() });
       full(m.tag, r.pid);
     }
     if (!peer) return;
@@ -191,22 +195,22 @@ export function host(code, hello, on) {
   me = room.join({ ...hello }).pid;
 
   const beat = setInterval(() => {
-    bus.send('a', { h: id, n: seq, hb: 1 });
-    for (const [tag, p] of peers) if (Date.now() - p.at > 14000) { peers.delete(tag); last.delete(p.pid); room.leave(p.pid); bus.dropDirect(tag); }
+    bus.send('a', { h: id, n: seq, z: off, hb: 1 });
+    for (const [tag, p] of peers) if (clock() - p.at > 14000) { peers.delete(tag); last.delete(p.pid); room.leave(p.pid); bus.dropDirect(tag); }
   }, 2000);
-  const back = () => { if (!bus.wake()) save(); else { for (const p of peers.values()) p.at = Date.now(); room.wake(); } };
+  const back = () => { if (!bus.wake()) save(); else { for (const p of peers.values()) p.at = clock(); room.wake(); } };
   document.addEventListener('visibilitychange', back);
   return {
-    act: (a) => room.act(me, a), fast: (d) => setSpot(me, d), now: () => Date.now(), rename: () => {}, hosting: true,
+    act: (a) => room.act(me, a), fast: (d) => setSpot(me, d), now: () => Date.now() - off, rename: () => {}, hosting: true,
     /** 房主離開：通知大家，並且不再保留這個房間 */
     leave() { bus.send('a', { h: id, closed: 1 }); this.close(); localStorage.removeItem(SAVE); },
-    close() { save(); dead = true; removeEventListener('pagehide', save); clearInterval(beat); clearInterval(relayFast); clearTimeout(timer); document.removeEventListener('visibilitychange', back); setTimeout(() => bus.close(), 300); },
+    close() { save(); dead = true; removeEventListener('pagehide', save); clearInterval(beat); clearInterval(pulse); clearInterval(relayFast); clearTimeout(timer); document.removeEventListener('visibilitychange', back); setTimeout(() => bus.close(), 300); },
   };
 }
 
 /** 其他玩家端 */
 export function guest(code, hello, on) {
-  const tag = rid(6); let F = null, n = -1, hostId = null, offset = 0, best = Infinity, heard = 0, dead = false, wait = new Map(), gap = null, lost = false, joinAt = 0;
+  const tag = rid(6); let F = null, n = -1, hostId = null, offset = 0, best = Infinity, heard = 0, dead = false, wait = new Map(), gap = null, lost = false, joinAt = 0, z = null;
   const t0 = Date.now();
   const say = (m) => bus.send('h', { tag, ...m });
   const join = () => { joinAt = Date.now(); say({ t: 'join', ...hello, create: undefined }); };
@@ -225,7 +229,8 @@ export function guest(code, hello, on) {
   const bus = new Bus('a', (m) => {
     if (m.closed) return fail('closed');
     if (hostId && m.h !== hostId && !m.full && !m.err) { if (F && !m.to && Date.now() - joinAt > 2000) join(); return; } // 房主重新整理過
-    heard = Date.now(); if (lost) { lost = false; on.status(true); }
+    heard = Date.now(); if (m.z != null && m.z !== z) { if (z != null) offset -= m.z - z; z = m.z; best = Infinity; } // 房主剛剛暫停過，時鐘跟著調
+    if (lost) { lost = false; rtcTry = 0; on.status(true); }
     if (m.to) {
       if (m.to !== tag) return;
       if (m.err) return fail(m.err);
@@ -245,7 +250,8 @@ export function guest(code, hello, on) {
   // 進房後試著跟房主的手機直接相連；不通就過一陣子再試，次數有限
   let rtcTry = 0, rtcAt = 0;
   const direct = () => {
-    if (!RTC || bus.direct.get('host')?.up || rtcTry >= 6 || Date.now() - rtcAt < 7000 * (rtcTry + 1)) return;
+    if (bus.direct.get('host')?.up) { rtcTry = 0; return; }
+    if (!RTC || rtcTry >= 6 || Date.now() - rtcAt < 7000 * (rtcTry + 1)) return;
     rtcTry++; rtcAt = Date.now();
     bus.addDirect('host', (sdp) => say({ t: 'rtc', sdp })).offer().catch(() => {});
   };

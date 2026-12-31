@@ -3,10 +3,13 @@ import { slimeSVG } from './ui.js';
 
 /** 收到的位置加上時間補間。資料格式：[時間, x, y, 其他…]，時間用大家同步過的鐘 */
 export class Ghosts {
-  constructor(delay = 130) { this.m = new Map(); this.delay = delay; }
-  push(f, me) { for (const [id, d] of Object.entries(f)) { if (id === me || !Array.isArray(d)) continue; let q = this.m.get(id); if (!q) this.m.set(id, (q = [])); if (!q.length || d[0] > q.at(-1)[0]) q.push(d); if (q.length > 24) q.shift(); } }
+  // 緩衝時間會跟著實際網路調整：手機直連約 0.1 秒，只靠轉接站時約 0.3 秒，別人的動作才不會一頓一頓
+  constructor(delay = 130) { this.m = new Map(); this.delay = this.min = delay; this.lat = []; }
+  push(f, me) { for (const [id, d] of Object.entries(f)) { if (id === me || !Array.isArray(d)) continue; let q = this.m.get(id); if (!q) this.m.set(id, (q = [])); if (!q.length || d[0] > q.at(-1)[0]) { if (q.length && this.clk) { const gap = d[0] - q.at(-1)[0], late = this.clk + performance.now() - this.pt - d[0]; if (gap < 500 && late > -50 && late < 1500) { this.lat.push(late + gap * 0.6); if (this.lat.length > 40) this.lat.shift(); } } q.push(d); } if (q.length > 24) q.shift(); }
+    if (this.lat.length > 8) { const o = [...this.lat].sort((a, b) => a - b), w = Math.max(this.min, Math.min(380, o[Math.floor(o.length * 0.8)])); this.delay += (w - this.delay) * 0.04; } }
   /** 回傳 [x, y, …]；wrap：第幾個欄位是角度 */
   at(id, now, angle = -1, jump = 4) {
+    this.clk = now; this.pt = performance.now();
     const q = this.m.get(id); if (!q?.length) return null; const t = now - this.delay; let i = q.length - 1; while (i > 0 && q[i][0] > t) i--;
     const a = q[i], b = q[i + 1]; if (!b) { const p = q[i - 1], late = Math.min(220, t - a[0]); if (!p || late <= 0 || a[0] - p[0] > 600) return a.slice(1); const k = late / (a[0] - p[0]); if (Math.abs(a[1] - p[1]) + Math.abs(a[2] - p[2]) > jump) return a.slice(1); return [a[1] + (a[1] - p[1]) * k, a[2] + (a[2] - p[2]) * k, ...a.slice(3)]; }
     if (t < a[0] || Math.abs(b[1] - a[1]) + Math.abs(b[2] - a[2]) > jump) return (t < a[0] ? a : b).slice(1);

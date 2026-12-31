@@ -115,7 +115,7 @@ export default {
     if (m.k === 'pin' && p.st === 'stuck' && p.u.pin) { p.u.pin = 0; p.st = 'ok'; p.t = now; R.event({ k: 'free', pid }); }
     if (m.k === 'touch' && p.st === 'ok') { const q = g.P[m.pid]; if (q?.st === 'stuck' && now - q.t > 450) { if (g.team && g.team[pid] === g.team[m.pid]) { q.st = 'ok'; q.t = now; R.event({ k: 'free', pid: m.pid, by: pid }); } else kill(R, g, m.pid, pid, now); } }
     if (m.k === 'crush' && p.st !== 'out') kill(R, g, pid, null, now);
-    if (m.k === 'kick' && p.st === 'ok' && p.u.kick && [1, -1, g.size[0], -g.size[0]].includes(m.d)) {
+    if (m.k === 'boot' && p.st === 'ok' && p.u.kick && [1, -1, g.size[0], -g.size[0]].includes(m.d)) {
       const b = g.bombs.find((x) => x.id === m.id); if (b && !b.k) { const W = g.size[0]; let k = 0, i = b.c; for (;;) { const j = i + m.d, wrap = Math.abs(m.d) === 1 && Math.floor(j / W) !== Math.floor(i / W); if (j < 0 || j >= n || wrap || solid(g, j) || g.map[j] === 'o' || g.bombs.some((x) => x !== b && bombAt(g, x, now) === j)) break; i = j; k++; } if (k) b.k = { d: m.d, n: k, t: at }; }
     }
   },

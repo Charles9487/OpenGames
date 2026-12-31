@@ -85,7 +85,7 @@ const gap = (g, m) => [19000, 15000, 11500][(g.opt.lv || 2) - 1] / m ** 0.72; //
 function openNight(R, g, t) {
   const N = NIGHTS[g.night]; g.phase = 'ready'; g.until = t + (g.night ? 6500 : 8000);
   for (const K of g.k) {
-    Object.assign(K, { cells: {}, ord: [], on: 0, oid: 0, money: 0, ok: 0, miss: 0, combo: 0, dirty: 0, clean: 4 + (has(K, 'plate') ? 3 : 0), back: [], door: '', doorAt: null, beltAt: null, auto: null });
+    Object.assign(K, { cells: {}, ord: [], on: 0, oid: 0, money: 0, ok: 0, miss: 0, combo: 0, dirty: 0, clean: 4 + (has(K, 'plate') ? 3 : 0), back: [], door: '', doorAt: null, beltAt: null, auto: null, pay: null, lost: null });
     K.P = {}; K.ps.forEach((id, i) => spawnAt(K, id, N.spawn[i % N.spawn.length], t)); setDoors(R, g, K);
     const avg = N.menu.reduce((a, r) => a + DISH[r].$, 0) / N.menu.length, pot = (g.dur / gap(g, crew(R, K))) * avg; K.goal = [0.35, 0.65, 0.95].map((x) => Math.round((pot * x) / 10) * 10);
   }

@@ -10,12 +10,14 @@ import red from './games/red.js';
 import night from './games/night.js';
 import blast from './games/blast.js';
 import kart from './games/kart.js';
+import trip from './games/trip.js';
+import slap from './games/slap.js';
 
-export const GAMES = { night, blast, kart, micro, pop, kitchen, draw, color, red };
+export const GAMES = { night, trip, kart, blast, slap, micro, pop, kitchen, draw, color, red };
 
 const MAX_PLAYERS = 20;
 const COLORS = 12;
-const HATS = 8;
+const LOOKS = 19; // 角色數，跟 js/chars.js 的編號一致
 const HOST_GRACE = 12000;       // 房主斷線多久後換人
 const FORGET_AFTER = 20 * 60000; // 離線多久後從名單移除
 const PARTY_POINTS = [5, 4, 3, 2, 2];
@@ -100,13 +102,13 @@ export class Room {
     let pid = this.s.tokens[token];
     if (pid && this.s.players[pid]) {
       const p = this.s.players[pid];
-      p.on = true; p.off = 0; p.name = cleanName(name ?? p.name);
+      p.on = true; p.off = 0; p.name = cleanName(name ?? p.name); if (!p.tv) this.setLook(pid, { c, hat });
     } else {
       if (Object.values(this.s.players).filter((p) => !p.tv).length >= MAX_PLAYERS && !tv) return { err: 'full' };
       pid = 'p' + (++this.s.seq);
       this.s.tokens[token] = pid;
       this.s.players[pid] = {
-        id: pid, name: tv ? '大螢幕' : cleanName(name), c: 0, hat: int(hat, HATS),
+        id: pid, name: tv ? '大螢幕' : cleanName(name), c: 0, hat: int(hat, LOOKS),
         on: true, off: 0, tot: 0, ready: false, tv: !!tv,
       };
       this.setColor(pid, int(c, COLORS));
@@ -117,8 +119,20 @@ export class Room {
     return { pid };
   }
 
+  usedColors(pid) { return new Set(Object.values(this.s.players).filter((p) => p.id !== pid && !p.tv).map((p) => p.c)); }
+
+  /** 換角色和顏色。顏色先選先贏，已經有人用就維持原本的；全部用完才可以重複。遊戲進行中不換顏色 */
+  setLook(pid, { c, hat }) {
+    const p = this.s.players[pid];
+    if (Number.isInteger(hat)) p.hat = int(hat, LOOKS);
+    if (!Number.isInteger(c) || c < 0 || c >= COLORS || this.s.phase === 'play') return;
+    const used = this.usedColors(pid);
+    if (!used.has(c) || used.size >= COLORS) p.c = c;
+  }
+
+  /** 剛進房間：想要的顏色有人用了，就給下一個空的 */
   setColor(pid, want) {
-    const used = new Set(Object.values(this.s.players).filter((p) => p.id !== pid && !p.tv).map((p) => p.c));
+    const used = this.usedColors(pid);
     let c = want;
     for (let i = 0; i < COLORS && used.has(c); i++) c = (c + 1) % COLORS;
     this.s.players[pid].c = c;
@@ -146,8 +160,7 @@ export class Room {
     const host = pid === this.s.host;
     switch (m.k) {
       case 'look':
-        if (Number.isInteger(m.c) && this.s.phase !== 'play') this.setColor(pid, int(m.c, COLORS));
-        if (Number.isInteger(m.hat)) p.hat = int(m.hat, HATS);
+        this.setLook(pid, m);
         if (typeof m.name === 'string') p.name = cleanName(m.name);
         break;
       case 'ready':
