@@ -19,10 +19,8 @@ import trip from './games/trip.js';
 import slap from './games/slap.js';
 
 const VIEWS = { night, trip, kart, blast, slap, micro, pop, kitchen, draw, color, red };
-const ORDER = Object.keys(META), SONGS = { night: 'night', trip: 'trip', kart: 'kart', blast: 'blast', slap: 'slap', kitchen: 'night', micro: 'kart', pop: 'blast', color: 'trip' };
+const ORDER = Object.keys(META).filter((k) => !META[k].off), SONGS = { night: 'night', trip: 'trip', kart: 'kart', blast: 'blast', slap: 'slap', kitchen: 'night', micro: 'kart', pop: 'blast', color: 'trip' };
 const app = document.getElementById('app');
-// 橫著玩的遊戲；其他的直著拿比較順手（拍照、搖手機、直式的挑戰）
-const LAND = new Set(['kart']);
 const params = new URLSearchParams(location.search);
 const store = {
   get: (k) => { try { return JSON.parse(localStorage.getItem('sp-' + k)); } catch { return null; } },
@@ -148,7 +146,7 @@ function render() {
   if (k !== key) {
     key = k; screen?.destroy?.(); screen = null;
     scene(S.phase === 'play' || S.phase === 'intro' ? S.gid : S.phase === 'result' ? S.last.gid : S.phase);
-    const gid = { play: S.gid, intro: S.gid, result: S.last?.gid }[S.phase]; orient(tv ? 'tv' : !gid ? 'any' : LAND.has(gid) ? 'land' : 'port'); app.dataset.v = S.phase;
+    const gid = { play: S.gid, intro: S.gid, result: S.last?.gid }[S.phase]; orient(tv ? 'tv' : !gid ? 'any' : META[gid].land ? 'land' : 'port'); app.dataset.v = S.phase;
     app.replaceChildren(); document.querySelectorAll('.confetti').forEach((e) => e.remove());
     if (S.phase !== 'play' && S.phase !== 'intro') color.release();
     const V = S.phase === 'play' ? VIEWS[S.gid] : { lobby, result, podium }[S.phase] || intro;

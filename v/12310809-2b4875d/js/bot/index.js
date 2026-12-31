@@ -1,8 +1,9 @@
 // 電腦成員：在房主的手機上跟著房間引擎一起跑，讓人少的時候也能玩。
 // 每位電腦只做真人做得到的動作（room.act 和即時位置），反應時間和失誤用亂數，強度每隻不同。
+import { SHOT, RING } from '../engine/arena.js';
 import { think } from './night.js';
 import { ready as cooked } from '../engine/games/night.js';
-import { should } from '../engine/games/slap.js';
+import { should, TRICK } from '../engine/games/slap.js';
 import { GOODS } from '../engine/games/trip.js';
 import { KARTS, TRACKS, track, grid, boxes, point } from '../engine/games/kart.js';
 import { TOP, step, spawn, pilot, prog, safe, hurt, mobs } from '../kart-sim.js';
@@ -122,8 +123,10 @@ const PLAY = {
   slap(x) {
     const { id, g, m, now, act, wait } = x;
     if (g.phase === 'rule') { if (g.who === id && wait('rule' + g.round, 2500, 4500)) act({ k: 'rule', r: any(g.offer) }); return; }
-    if (g.phase === 'act') { const n = g.card.n, t = now - g.act.at; if (g.act.m === 'do' && t > 0 && wait('do' + n, 1900, 6200 - m.lv * 2500)) act({ k: 'done', n, ms: t }); if (g.act.m === 'still' && m.w['s' + n] === undefined) m.w['s' + n] = Math.random() < 0.07 ? now + rnd(1200, 3800) : Infinity; if (g.act.m === 'still' && now > m.w['s' + n]) act({ k: 'done', n, ms: t }); if (g.act.m === 'vote' && t > 1600 && !g.vote[id] && wait('v' + n, 4500, 9500)) act({ k: 'v', n, to: any(g.ps.filter((p) => p !== id && x.R.on(p))) }); return; }
-    if (g.phase !== 'play') return; const c = g.card; if (g.turn === id && !g.hot && (!c || now > c.at + 620) && wait('flip' + g.n, 350, 1100)) { act({ k: 'flip' }); return; }
+    if (g.phase === 'act') { const n = g.card.n, t = now - g.act.at; if (g.act.m === 'do' && t > 0 && wait('do' + n, 1900, 6200 - m.lv * 2500)) act({ k: 'done', n, ms: t }); if (g.act.m === 'still' && m.w['s' + n] === undefined) m.w['s' + n] = Math.random() < 0.07 ? now + rnd(1200, 3800) : Infinity; if (g.act.m === 'still' && now > m.w['s' + n]) act({ k: 'done', n, ms: t }); return; }
+    const sec = g.sec?.[id] || [], foes = g.ps.filter((p) => p !== id && x.R.on(p)), low = [...foes].sort((a, b) => g.hand[a] - g.hand[b])[0]; // 暗牌多半留給快贏的人
+    if (g.phase === 'res') { const i = sec.findIndex((k) => TRICK[k].at === 'take'), n = g.sr.take[id]; if (i >= 0 && n > 2 && !g.sr.saves.some((q) => q.by === id) && wait('sv' + g.round + '-' + g.n, 900, 2600)) act({ k: 'save', i, to: low }); return; }
+    if (g.phase !== 'play') return; if (!g.arm[id] && !g.sudden && now - g.t0 > 6000 && wait('arm' + g.round + '-' + sec.length, 4000, 26000)) { const i = sec.findIndex((k) => TRICK[k].at === 'flip'); if (i >= 0) act({ k: 'arm', i, to: Math.random() < 0.6 ? low : any(foes) }); }  const c = g.card; if (g.turn === id && !g.hot && (!c || now > c.at + 620) && wait('flip' + g.n, 350, 1100)) { act({ k: 'flip' }); return; }
     if (!c || c.v < 0 || now < c.at) return; if (m.card !== c.n) { m.card = c.n; const hot = should(g.rules, c, g.p1, g.p2); m.rt = hot ? (Math.random() < 0.93 ? rnd(430, 1000 - m.lv * 330) : Infinity) : Math.random() < 0.018 ? rnd(420, 700) : Infinity; }
     if (now - c.at >= m.rt) { m.rt = Infinity; act({ k: 'slap', n: c.n, ms: now - c.at, side: c.s === 1 || c.s === 2 ? 0 : 1 }); }
   },
@@ -164,17 +167,17 @@ const MINIS = {
   count: (x, m) => pickOnce(x, key(x), 6500, 12000, () => ({ v: Math.max(1, Math.round(m.goal * (1 + rnd(-0.32, 0.32) * (1.15 - x.m.lv)))), end: 1 })),
   simon: (x, m, t) => climb(x, t, 3600, 1200), odd: (x, m, t) => climb(x, t, 2300, 0), ink: (x, m, t) => climb(x, t, 1500, 0),
   photo(x, m, t) {
-    const F = [[5, 5.4, 3, 2.5], [2.9, 3.4, 2.4, 2], [7, 7.6, 2.2, 1.9], [5, 5.4, 1.7, 1.5]], i = Math.min(3, Math.floor(t / 5600)), me = body(x, m, () => { const n = m.ps.length, a = (m.ps.indexOf(x.id) / n) * 6.283; return { x: 5 + Math.cos(a) * 4, y: 5.5 + Math.sin(a) * 4.4 }; }); if (me.i !== i) { me.i = i; me.ox = rnd(-0.8, 0.8) * (1.3 - x.m.lv); me.oy = rnd(-0.6, 0.9) * (1.3 - x.m.lv); }
-    const [cx, cy, w, h] = F[i], dx = cx + me.ox - me.x, dy = cy + me.oy - me.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d) * (t % 5600 < 900 ? 0.2 : 0.9); me.vx = lerpTo(me.vx, (dx / d) * 5 * k, Math.min(1, x.dt * 7)); me.vy = lerpTo(me.vy, (dy / d) * 5 * k, Math.min(1, x.dt * 7)); const oth = shove(x, m, me, 1.1, 0.95); me.x = Math.max(0.6, Math.min(9.4, me.x + me.vx * x.dt)); me.y = Math.max(0.9, Math.min(10.3, me.y + me.vy * x.dt));
+    const F = SHOT.f, i = Math.min(3, Math.floor(t / 5600)), me = body(x, m, () => SHOT.at(m.ps.indexOf(x.id), m.ps.length)); if (me.i !== i) { me.i = i; me.ox = rnd(-0.8, 0.8) * (1.3 - x.m.lv); me.oy = rnd(-0.6, 0.9) * (1.3 - x.m.lv); }
+    const [cx, cy, w, h] = F[i], dx = cx + me.ox - me.x, dy = cy + me.oy - me.y, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d) * (t % 5600 < 900 ? 0.2 : 0.9); me.vx = lerpTo(me.vx, (dx / d) * 5 * k, Math.min(1, x.dt * 7)); me.vy = lerpTo(me.vy, (dy / d) * 5 * k, Math.min(1, x.dt * 7)); const oth = shove(x, m, me, 1.1, 0.95); me.x += me.vx * x.dt; me.y += me.vy * x.dt; SHOT.keep(me);
     const s = Math.floor(t / 5600) - 1; if (s >= 0 && s < 4 && s > (me.snap ?? -1)) { me.snap = s; const [a, b, c, e] = F[s], u = Math.abs(me.x - a) / c, v = Math.abs(me.y - b) / e, hid = oth.some((q) => q.y > me.y && q.y - me.y < 1 && Math.abs(q.x - me.x) < 0.65); x.act({ k: 'm', i: s, v: Math.round((Math.max(u, v) < 1 ? 10 * (1 - Math.min(1, Math.hypot(u, v)) * 0.8) : 0) / (hid ? 2 : 1)) }); }
     x.put([Math.round(x.now), +me.x.toFixed(2), +me.y.toFixed(2), +me.vx.toFixed(1), +me.vy.toFixed(1), 0]);
   },
   sumo(x, m, t) {
-    const { now } = x, R = 5 - Math.max(0, Math.min(1, (t - 6000) / 30000)) * 2.1, me = body(x, m, () => { const n = m.ps.length, a = (m.ps.indexOf(x.id) / n) * 6.283; return { x: 5.5 + Math.cos(a) * 3.2, y: 5.7 + Math.sin(a) * 3.2, f: 0 }; });
-    if (me.dead) { if (now > me.dead) { const a = rnd(0, 6.28); Object.assign(me, { dead: 0, x: 5.5 + Math.cos(a), y: 5.7 + Math.sin(a), vx: 0, vy: 0, f: 0, safe: now + 1200 }); } } else {
-      const oth = near(x, m).filter((q) => q.f !== 9), foe = oth.sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0], out = Math.hypot(me.x - 5.5, me.y - 5.7), edge = out > R * 0.72; let tx = foe ? foe.x : 5.5, ty = foe ? foe.y : 5.7; if (edge) { tx = 5.5; ty = 5.7; } const dx = tx - me.x, dy = ty - me.y, d = Math.hypot(dx, dy) || 1, dash = now < (me.dash || 0);
+    const { now } = x, R = RING.r(t), { x: RX, y: RY } = RING, me = body(x, m, () => ({ ...RING.at(m.ps.indexOf(x.id), m.ps.length), f: 0 }));
+    if (me.dead) { if (now > me.dead) { const a = rnd(0, 6.28); Object.assign(me, { dead: 0, x: RX + Math.cos(a), y: RY + Math.sin(a), vx: 0, vy: 0, f: 0, safe: now + 1200 }); } } else {
+      const oth = near(x, m).filter((q) => q.f !== 9), foe = oth.sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y))[0], out = RING.out(me), edge = out > R * 0.72; let tx = foe ? foe.x : RX, ty = foe ? foe.y : RY; if (edge) { tx = RX; ty = RY; } const dx = tx - me.x, dy = ty - me.y, d = Math.hypot(dx, dy) || 1, dash = now < (me.dash || 0);
       if (t > 1200) { me.vx += (dx / d) * 11 * x.dt; me.vy += (dy / d) * 11 * x.dt; if (foe && !edge && d < 3 && x.wait('dash', 900, 3200 - x.m.lv * 1400)) { x.again('dash'); const p = rnd(8, 12); me.vx = (dx / d) * p; me.vy = (dy / d) * p; me.dash = now + 380; } } const fr = Math.exp(-(dash ? 1 : 3) * x.dt); me.vx *= fr; me.vy *= fr; me.f = dash ? 1 : 0;
-      if (!(now < me.safe)) shove(x, m, me, 1.2, 1, (q, f) => { if (f > 1) { me.by = q.p; me.byAt = now; } }); me.x += me.vx * x.dt; me.y += me.vy * x.dt; if (Math.hypot(me.x - 5.5, me.y - 5.7) > R + 0.25) { me.dead = now + 1900; me.f = 9; x.act({ k: 'm', fall: 1, by: now - (me.byAt || 0) < 3500 ? me.by : null }); me.by = null; }
+      if (!(now < me.safe)) shove(x, m, me, 1.2, 1, (q, f) => { if (f > 1) { me.by = q.p; me.byAt = now; } }); me.x += me.vx * x.dt; me.y += me.vy * x.dt; if (RING.out(me) > R + 0.25) { me.dead = now + 1900; me.f = 9; x.act({ k: 'm', fall: 1, by: now - (me.byAt || 0) < 3500 ? me.by : null }); me.by = null; }
     }
     x.put([Math.round(now), +me.x.toFixed(2), +me.y.toFixed(2), +me.vx.toFixed(1), +me.vy.toFixed(1), me.f]);
   },
