@@ -3,6 +3,7 @@
 import { Room } from './engine/room.js';
 import { Mqtt } from './mqtt.js';
 import { BROKERS } from './config.js';
+import { Bots } from './bot/index.js';
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -126,7 +127,7 @@ export function host(code, hello, on) {
   const clock = () => { const t = Date.now(), gap = t - tickAt; tickAt = t; if (gap > 3500) { off += gap - 100; on.paused?.(gap); } return t - off; };
   const pulse = setInterval(clock, 500);
   const last = new Map(), peers = new Map(); // peers: tag → {pid, at, n}
-  if (snap) for (const p of Object.values(snap.players)) if (p.on) { p.on = false; p.off = snap.clk || Date.now(); }
+  if (snap) for (const p of Object.values(snap.players)) if (p.on && !p.bot) { p.on = false; p.off = snap.clk || Date.now(); }
   const events = [];
   const env = {
     now: clock, random: Math.random,
@@ -171,6 +172,9 @@ export function host(code, hello, on) {
   const setSpot = (pid, d) => { if (pid && room.s.phase === 'play') { spots[pid] = d; moved = true; } };
   const relayFast = setInterval(() => { if (room.s.phase !== 'play') { for (const k of Object.keys(spots)) delete spots[k]; return; } if (!moved || dead) return; moved = false; on.fast?.({ ...spots }); bus.fast('a', { h: id, f: spots }, peers.size); }, 66);
 
+  // 電腦成員跟著房間一起在房主的手機上跑
+  const bots = new Bots(room, spots, setSpot), botTick = setInterval(() => { if (!dead) bots.tick(clock()); }, 55);
+
   const bus = new Bus('h', (m) => {
     if (!m.tag) return;
     const peer = peers.get(m.tag);
@@ -201,10 +205,10 @@ export function host(code, hello, on) {
   const back = () => { if (!bus.wake()) save(); else { for (const p of peers.values()) p.at = clock(); room.wake(); } };
   document.addEventListener('visibilitychange', back);
   return {
-    act: (a) => room.act(me, a), fast: (d) => setSpot(me, d), now: () => Date.now() - off, rename: () => {}, hosting: true,
+    act: (a) => room.act(me, a), fast: (d) => setSpot(me, d), now: () => Date.now() - off, rename: () => {}, hosting: true, room,
     /** 房主離開：通知大家，並且不再保留這個房間 */
     leave() { bus.send('a', { h: id, closed: 1 }); this.close(); localStorage.removeItem(SAVE); },
-    close() { save(); dead = true; removeEventListener('pagehide', save); clearInterval(beat); clearInterval(pulse); clearInterval(relayFast); clearTimeout(timer); document.removeEventListener('visibilitychange', back); setTimeout(() => bus.close(), 300); },
+    close() { save(); dead = true; removeEventListener('pagehide', save); clearInterval(beat); clearInterval(pulse); clearInterval(relayFast); clearInterval(botTick); clearTimeout(timer); document.removeEventListener('visibilitychange', back); setTimeout(() => bus.close(), 300); },
   };
 }
 

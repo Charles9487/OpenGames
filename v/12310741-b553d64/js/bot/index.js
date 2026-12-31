@@ -25,7 +25,7 @@ export class Bots {
       const x = { id, g, m, now, dt, act: (a) => this.R.act(id, a), put: (d) => this.put(id, d), spots: this.spots, R: this.R,
         /** 第一次問的時候開始計時，過了 a 到 b 毫秒才回傳 true */
         wait: (k, a, b = a) => { const t = (m.w[k] ??= now + rnd(a, b)); return now >= t; }, again: (k) => { delete m.w[k]; } };
-      PLAY[s.gid]?.(x);
+      try { PLAY[s.gid]?.(x); } catch (e) { this.fail?.(e); if (!this.bad) { this.bad = 1; console.error('電腦成員', s.gid, e); } } // 一隻卡住不影響其他人
     }
   }
 }
