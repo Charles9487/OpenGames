@@ -1,5 +1,6 @@
 // 小工具：建立元素、音效、震動。角色插圖在 chars.js
 import { slimeSVG, COLORS } from './chars.js';
+import { layer } from './stage.js';
 
 export function h(sel, props, ...kids) {
   const [name, id] = sel.split('#'), [tag, ...cls] = name.split('.');
@@ -79,12 +80,12 @@ export function loop(fn) {
 export function toast(text) {
   document.querySelector('.toast')?.remove();
   const t = h('div.toast', { role: 'status' }, text);
-  document.body.append(t); setTimeout(() => t.remove(), 2600);
+  layer.append(t); setTimeout(() => t.remove(), 2600);
 }
 
 export function confetti(n = 60) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const box = h('div.confetti');
   for (let i = 0; i < n; i++) box.append(h('i', { style: { left: Math.random() * 100 + '%', background: COLORS[i % 11], animationDelay: Math.random() * 0.9 + 's', animationDuration: 2 + Math.random() * 1.6 + 's' } }));
-  document.body.append(box); setTimeout(() => box.remove(), 4800);
+  layer.append(box); setTimeout(() => box.remove(), 4800);
 }

@@ -205,7 +205,7 @@ export function host(code, hello, on) {
   const back = () => { if (!bus.wake()) save(); else { for (const p of peers.values()) p.at = clock(); room.wake(); } };
   document.addEventListener('visibilitychange', back);
   return {
-    act: (a) => room.act(me, a), fast: (d) => setSpot(me, d), now: () => Date.now() - off, rename: () => {}, hosting: true,
+    act: (a) => room.act(me, a), fast: (d) => setSpot(me, d), now: () => Date.now() - off, rename: () => {}, hosting: true, room,
     /** 房主離開：通知大家，並且不再保留這個房間 */
     leave() { bus.send('a', { h: id, closed: 1 }); this.close(); localStorage.removeItem(SAVE); },
     close() { save(); dead = true; removeEventListener('pagehide', save); clearInterval(beat); clearInterval(pulse); clearInterval(relayFast); clearInterval(botTick); clearTimeout(timer); document.removeEventListener('visibilitychange', back); setTimeout(() => bus.close(), 300); },

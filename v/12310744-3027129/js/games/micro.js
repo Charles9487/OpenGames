@@ -50,7 +50,7 @@ export const GAMES = {
   } },
   spin: { cue: () => ['用手指轉圈圈！'], play(el, r, a, d, lvl) {
     const need = (3 + lvl * 0.5) * Math.PI * 2; let sum = 0, last = null;
-    const s = h('span.av', { style: { width: '54%' }, svg: slimeSVG(6, { face: 'dead' }) }), ring = h('div', { style: { position: 'absolute', left: '50%', top: '50%', width: 'min(92%,46vh)', aspectRatio: 1, transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '14px dashed #fff', opacity: 0.7 } }), t = h('b', { style: { position: 'absolute', top: 0, left: 0, right: 0, textAlign: 'center', fontSize: '30px' } });
+    const s = h('span.av', { style: { width: '54%' }, svg: slimeSVG(6, { face: 'dead' }) }), ring = h('div', { style: { position: 'absolute', left: '50%', top: '50%', width: 'min(92%,calc(46*var(--vh)))', aspectRatio: 1, transform: 'translate(-50%,-50%)', borderRadius: '50%', border: '14px dashed #fff', opacity: 0.7 } }), t = h('b', { style: { position: 'absolute', top: 0, left: 0, right: 0, textAlign: 'center', fontSize: '30px' } });
     el.append(ring, mid(s), t); el.dataset.need = need;
     el.onpointermove = (e) => { const b = el.getBoundingClientRect(), g = Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2); if (last != null) { let q = g - last; if (q > Math.PI) q -= 2 * Math.PI; if (q < -Math.PI) q += 2 * Math.PI; if (Math.abs(q) < 1.6) sum += q; } last = g; s.style.transform = `rotate(${sum}rad)`; const left = Math.max(0, need - Math.abs(sum)) / (Math.PI * 2); t.textContent = `還要 ${Math.ceil(left)} 圈`; if (Math.abs(sum) >= need) a.win(); };
     el.onpointerup = () => { last = null; };
@@ -74,7 +74,7 @@ export const GAMES = {
   swipe: { cue: (r, lvl) => { const dir = r.pick(Object.keys(ARROW)), rev = lvl > 0 && r() < 0.5; return [rev ? '往反方向滑！' : '往箭頭方向滑！', { dir, rev }]; }, play(el, r, a, d) {
     const flip = { up: 'down', down: 'up', left: 'right', right: 'left' }, want = d.rev ? flip[d.dir] : d.dir;
     el.dataset.want = want;
-    el.append(mid(h('div', { style: { fontSize: 'min(52vw,220px)', lineHeight: 1, fontWeight: 900 } }, ARROW[d.dir])));
+    el.append(mid(h('div', { style: { fontSize: 'min(calc(52*var(--vw)),220px)', lineHeight: 1, fontWeight: 900 } }, ARROW[d.dir])));
     let s = null;
     el.onpointerdown = (e) => { s = [e.clientX, e.clientY]; };
     el.onpointermove = (e) => { if (!s) return; const x = e.clientX - s[0], y = e.clientY - s[1]; if (Math.hypot(x, y) < 45) return; s = null; const got = Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up'; got === want ? a.win() : a.lose(); };
@@ -155,7 +155,7 @@ export const GAMES = {
   } },
   rps: { cue: (r, lvl) => { const lose = lvl > 0 && r() < 0.45; return [lose ? '猜拳要「輸」！' : '猜拳要「贏」！', { lose }]; }, play(el, r, a, d) {
     const E = ['✊', '✌️', '🖐️'], foe = r.int(3), win = (foe + 2) % 3, lose = (foe + 1) % 3; // 石頭贏剪刀，剪刀贏布，布贏石頭
-    el.append(mid(h('div', { style: { fontSize: 'min(34vw,150px)', lineHeight: 1.1 } }, E[foe]), opts(E, E[d.lose ? lose : win], a, 3)));
+    el.append(mid(h('div', { style: { fontSize: 'min(calc(34*var(--vw)),150px)', lineHeight: 1.1 } }, E[foe]), opts(E, E[d.lose ? lose : win], a, 3)));
   } },
 };
 

@@ -37,9 +37,9 @@ export function canvas(el, onSize) {
 /** 浮動搖桿：手指放哪裡哪裡就是中心。v = {x, y} 介於 -1 到 1 */
 export function stick(el, knob) {
   const v = { x: 0, y: 0, on: false }; let id = null, ox = 0, oy = 0; const R = 46;
-  const set = (x, y) => { let dx = x - ox, dy = y - oy; const d = Math.hypot(dx, dy); if (d > R * 1.35) { ox += dx * (1 - (R * 1.35) / d); oy += dy * (1 - (R * 1.35) / d); dx = x - ox; dy = y - oy; } v.x = Math.max(-1, Math.min(1, dx / R)); v.y = Math.max(-1, Math.min(1, dy / R)); if (knob) { const b = knob.parentElement.getBoundingClientRect(); knob.style.display = ''; knob.style.left = ox - b.left + 'px'; knob.style.top = oy - b.top + 'px'; knob.firstChild.style.transform = `translate(${v.x * R * 0.8}px,${v.y * R * 0.8}px)`; } };
+  const set = (x, y) => { let dx = x - ox, dy = y - oy; const d = Math.hypot(dx, dy); if (d > R * 1.35) { ox += dx * (1 - (R * 1.35) / d); oy += dy * (1 - (R * 1.35) / d); dx = x - ox; dy = y - oy; } v.x = Math.max(-1, Math.min(1, dx / R)); v.y = Math.max(-1, Math.min(1, dy / R)); if (knob?.parentElement) { const b = knob.parentElement.getBoundingClientRect(); knob.style.display = ''; knob.style.left = ox - b.left + 'px'; knob.style.top = oy - b.top + 'px'; knob.firstChild.style.transform = `translate(${v.x * R * 0.8}px,${v.y * R * 0.8}px)`; } };
   const end = (e) => { if (e.pointerId !== id) return; id = null; v.x = v.y = 0; v.on = false; if (knob) knob.style.display = 'none'; };
-  el.addEventListener('pointerdown', (e) => { if (id !== null || e.target.closest('button')) return; e.preventDefault(); id = e.pointerId; ox = e.clientX; oy = e.clientY; v.on = true; try { el.setPointerCapture(id); } catch { /* 合成事件 */ } set(ox, oy); });
+  el.addEventListener('pointerdown', (e) => { if (id !== null || e.target.closest('button')) return; e.preventDefault(); id = e.pointerId; ox = e.clientX; oy = e.clientY; v.on = true; el.classList.add('touched'); try { el.setPointerCapture(id); } catch { /* 合成事件 */ } set(ox, oy); });
   el.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e.clientX, e.clientY); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, end);
   return v;
 }

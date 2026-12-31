@@ -1,3 +1,4 @@
+import { layer, size, orient, full, unfull, onBackOut } from './stage.js';
 import { h, slime, slimeSVG, COLORS, sound, buzz, toast, confetti, loop } from './ui.js';
 import { COLOR_NAMES } from './chars.js';
 import { picker, randomLook } from './pick.js';
@@ -20,6 +21,8 @@ import slap from './games/slap.js';
 const VIEWS = { night, trip, kart, blast, slap, micro, pop, kitchen, draw, color, red };
 const ORDER = Object.keys(META), SONGS = { night: 'night', trip: 'trip', kart: 'kart', blast: 'blast', slap: 'slap', kitchen: 'night', micro: 'kart', pop: 'blast', color: 'trip' };
 const app = document.getElementById('app');
+// 橫著玩的遊戲；其他的直著拿比較順手（拍照、搖手機、直式的挑戰）
+const LAND = new Set(['kart', 'blast']);
 const params = new URLSearchParams(location.search);
 const store = {
   get: (k) => { try { return JSON.parse(localStorage.getItem('sp-' + k)); } catch { return null; } },
@@ -43,6 +46,7 @@ const ICON = {
 };
 const muteBtn = () => { const b = h('button.ico', { 'aria-label': '聲音開關', svg: ICON[sound.muted ? 'off' : 'on'], onclick: () => { b.innerHTML = ICON[sound.toggle() ? 'off' : 'on']; } }); return b; };
 
+onBackOut(() => { if (net) goBack(); });
 const scene = (n) => { document.body.dataset.scene = n; document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#ffc930'; };
 const show = (...kids) => app.replaceChildren(...kids);
 
@@ -59,7 +63,7 @@ const joinURL = () => { const u = new URL(location.href); u.search = ''; u.hash 
 
 // ---------- 首頁 ----------
 function home(msg) {
-  const old = net; net = null; old?.close(); S = null; music.stop(); key = ''; screen?.destroy?.(); screen = null; code = '';
+  orient(tv ? 'tv' : 'any'); app.dataset.v = 'home'; const old = net; net = null; old?.close(); S = null; music.stop(); key = ''; screen?.destroy?.(); screen = null; code = '';
   scene('home'); document.getElementById('quit')?.remove(); closeSheet();
   const u = new URL(location.href); if (u.searchParams.has('r') || u.searchParams.has('tv')) { u.searchParams.delete('r'); u.searchParams.delete('tv'); u.searchParams.delete('openExternalBrowser'); history.replaceState(null, '', u); }
   const inp = h('input.codein', { id: 'code', maxlength: 4, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: '輸入四碼房號', 'aria-label': '房號', oninput: () => { inp.value = inp.value.toUpperCase().replace(/[^A-Z]/g, ''); if (inp.value.length === 4) { inp.blur(); profile(inp.value, false); } } });
@@ -77,7 +81,7 @@ function home(msg) {
 
 // ---------- 暱稱與造型 ----------
 function profile(c, create) {
-  scene('home');
+  scene('home'); app.dataset.v = 'pick';
   const pk = picker(look, { label: create ? '開房間' : '進房間', onDone: () => { store.set('look', look); enter(c, create); } });
   show(h('div.pkv', h('div.row', h('h2.grow', create ? '選角色，開房間' : `加入房間 ${c}`), h('button.link', { id: 'home', onclick: () => home() }, '回首頁')), ...pk.els)); history.pushState({ pick: 1 }, '');
 }
@@ -92,7 +96,7 @@ function enter(c, create) {
     state(m) { const first = !S; S = m; if (first) { keepLook(m); const u = new URL(location.href); u.searchParams.set('r', c); history.replaceState(null, '', u); store.set('room', { c, at: Date.now() }); keepAwake(); history.pushState({ room: c }, ''); } render(); },
     event(m) { if (m.k === 'cheer') cheer(m); else if (m.k === 'poke') poke(m.pid); else if (m.k === 'botsay') bubble(m.pid, m.text, 3400); else screen?.event?.(m, ctx()); },
     fast(f) { screen?.fast?.(f); },
-    status(ok, why) { document.querySelector('.net')?.remove(); if (!ok) document.body.append(h('div.net', { role: 'status' }, why === 'host' ? '房主的手機離開了，遊戲先暫停，等他回來…' : '連線中斷，正在重連…')); },
+    status(ok, why) { document.querySelector('.net')?.remove(); if (!ok) layer.append(h('div.net', { role: 'status' }, why === 'host' ? '房主的手機離開了，遊戲先暫停，等他回來…' : '連線中斷，正在重連…')); },
     paused(ms) { if (S?.phase === 'play') toast(`剛剛暫停了 ${Math.round(ms / 1000)} 秒，遊戲接著繼續`); },
     links(x) { links = x; const el = document.getElementById('links'); if (el) el.textContent = linkText(); },
     error(e) { document.querySelector('.net')?.remove(); if (e === 'taken') return enter(newCode(), true); store.set('room', null); home(ERR[e] || '連線失敗，請再試一次'); },
@@ -118,7 +122,7 @@ function goBack() {
   if (host) return sheet('要結束這款遊戲嗎？這場不計分。', ['結束，回大廳', '.key', lob], ['離開房間，大家都會斷線', '.alt', leaveRoom]);
   sheet(S.phase === 'play' ? '遊戲還在進行。離開後掃 QR code 或輸入房號可以再回來。' : '要離開房間嗎？', ['離開房間', '.key', leaveRoom]);
 }
-const leaveRoom = () => { const n = net; net = null; store.set('room', null); n?.leave(); home(); };
+const leaveRoom = () => { unfull(); const n = net; net = null; store.set('room', null); n?.leave(); home(); };
 const backBtn = () => (tv ? '' : h('button.ico', { id: 'back', 'aria-label': '返回', svg: ICON.back, onclick: goBack }));
 const quitRoom = () => sheet(net?.hosting ? '房間在你的手機上，離開後大家都會斷線。' : '要離開房間嗎？', ['離開房間', '.key', leaveRoom]);
 
@@ -144,6 +148,7 @@ function render() {
   if (k !== key) {
     key = k; screen?.destroy?.(); screen = null;
     scene(S.phase === 'play' || S.phase === 'intro' ? S.gid : S.phase === 'result' ? S.last.gid : S.phase);
+    const gid = { play: S.gid, intro: S.gid, result: S.last?.gid }[S.phase]; orient(tv ? 'tv' : !gid ? 'any' : LAND.has(gid) ? 'land' : 'port'); app.dataset.v = S.phase;
     app.replaceChildren(); document.querySelectorAll('.confetti').forEach((e) => e.remove());
     if (S.phase !== 'play' && S.phase !== 'intro') color.release();
     const V = S.phase === 'play' ? VIEWS[S.gid] : { lobby, result, podium }[S.phase] || intro;
@@ -153,7 +158,7 @@ function render() {
   // 音樂只從房主的手機（或大螢幕）放，不然每支手機會各放各的
   if (c.isHost || tv) music.play(S.phase === 'play' || S.phase === 'intro' ? (SONGS[S.gid] || 'lobby') : 'lobby');
   // 遊戲中右上角固定有離開鈕，每個人都有
-  const q = document.getElementById('quit'); if (S.phase === 'play' && !tv) { if (!q) document.body.append(h('button.quit', { id: 'quit', 'aria-label': '離開', onclick: goBack }, '✕')); } else q?.remove();
+  const q = document.getElementById('quit'); if (S.phase === 'play' && !tv) { if (!q) layer.append(h('button.quit', { id: 'quit', 'aria-label': '離開', onclick: goBack }, '✕')); } else q?.remove();
 }
 
 const closeSheet = () => { const d = document.querySelector('.sheet-bg'); d?.remove(); return !!d; };
@@ -161,7 +166,7 @@ function sheet(title, ...btns) {
   closeSheet(); const close = () => d.remove();
   const d = h('div.sheet-bg', { style: { position: 'fixed', inset: 0, zIndex: 30, background: 'rgba(28,18,48,.6)', display: 'grid', placeItems: 'end center', padding: '16px' }, onclick: (e) => { if (e.target === d) close(); } },
     h('div.panel.stackv', { style: { width: '100%', maxWidth: '520px' } }, h('h3.mid', title), btns.filter(Boolean).map(([t, cls, f]) => h('button.btn' + cls, { onclick: () => { close(); f?.(); } }, t)), h('button.link', { onclick: close }, '取消')));
-  document.body.append(d);
+  layer.append(d);
 }
 
 const cheer = (m) => bubble(m.pid, CHEERS[m.e], 1700);
@@ -169,7 +174,7 @@ function bubble(pid, text, ms) {
   const p = ctx().pl(pid);
   const el = h('div', { style: { position: 'fixed', zIndex: 45, left: 8 + Math.random() * 64 + '%', bottom: '18%', fontWeight: 900, fontSize: '24px', background: '#fff', color: '#2c2145', borderRadius: '18px', padding: '4px 14px', pointerEvents: 'none' } }, text);
   el.style.border = `4px solid ${COLORS[p.c]}`;
-  document.body.append(el);
+  layer.append(el);
   el.animate([{ transform: 'translateY(0) scale(.6)', opacity: 0 }, { transform: 'translateY(-40px) scale(1)', opacity: 1, offset: 0.2 }, { transform: 'translateY(-190px)', opacity: 0 }], { duration: ms, easing: 'ease-out' }).onfinish = () => el.remove();
 }
 
@@ -191,7 +196,7 @@ function lobby(root) {
   const edit = () => {
     if (pk) return; const me = ctx().me; if (me) Object.assign(look, { c: me.c, hat: me.hat });
     pk = picker(look, { label: '選好了', onPick: send, onDone: () => { store.set('look', look); send(); closePick(); } });
-    pk.crowd = h('div.pk-crowd'); pk.el = h('div.pkv.over', h('div.row', h('h2.grow', '換角色'), pk.crowd), ...pk.els); document.body.append(pk.el); syncPick();
+    pk.crowd = h('div.pk-crowd'); pk.el = h('div.pkv.over', h('div.row', h('h2.grow', '換角色'), pk.crowd), ...pk.els); layer.append(pk.el); syncPick();
   };
   const syncPick = () => { const o = S.players.filter((p) => p.id !== S.you), k = JSON.stringify(o.map((p) => [p.id, p.c, p.hat, p.on])); if (!pk || pk.k === k) return; pk.k = k; pk.sync(o); pk.crowd.replaceChildren(...o.filter((p) => p.on).slice(0, 5).map((p) => slime(p))); };
 
@@ -214,18 +219,18 @@ function lobby(root) {
       // 只是有人換角色：原地換圖就好，不重畫整頁
       const now = JSON.stringify([s.players.map((p) => [p.id, p.on, p.tot, p.id === s.host && p.name]), s.host, picking, showQR, s.played]);
       if (now === sig) return patch(c); sig = now;
-      const keep = body.scrollTop;
+      const old = body.querySelector('.lb-b'), keep = body.scrollTop, keepB = old?.scrollTop || 0;
       top.replaceChildren(h('div.grow', h('div.small.dim', '房號'), h('div.code', { id: 'roomcode' }, s.code)), tv ? '' : h('button.ico', { id: 'edit', 'aria-label': '換角色', onclick: edit }, slime(c.me)), muteBtn(), h('button.btn.sm.alt', { onclick: share }, '邀請'));
       const ranked = [...s.players].sort((a, b) => b.tot - a.tot || (a.id < b.id ? -1 : 1));
       const kids = [];
-      if (showQR) kids.push(h('div', { style: { marginBottom: '14px' } }, qr(), h('p.mid.small', { style: { marginTop: '8px' } }, '用手機相機掃這個，或輸入房號加入')));
-      const people = h('div'); kids.push(people);
+      const a = h('div.lb-a'), b = h('div.lb-b'); kids.push(a, b); if (showQR) a.append(h('div', { style: { marginBottom: '14px' } }, qr(), h('p.mid.small', { style: { marginTop: '8px' } }, '用手機相機掃這個，或輸入房號加入')));
+      const people = h('div'); a.append(people);
       people.append(h('div.row', { style: { margin: '6px 0 4px' } }, h('h3.grow', `已經來了 ${n} 位`), !tv && h('button.link.small', { id: 'qr', onclick: () => { showQR = !showQR; screen.update(ctx()); } }, showQR ? '收起 QR code' : '顯示 QR code')));
       people.append(h('div.crowd', ranked.map((p) => h('div', { 'data-p': p.id, class: p.on ? '' : 'off', onclick: () => { if (p.id === s.you) return edit(); if (p.bot && c.isHost) return sheet(`${p.name}是電腦成員`, ['請出房間', '.key', () => act({ k: 'kick', pid: p.id })]); const t = Date.now(); if (p.on && t - poked > 160) { poked = t; act({ k: 'poke', pid: p.id }); } } }, h('span.av' + (p.on ? '.hop' : ''), { svg: slimeSVG(p.c, { hat: p.hat, face: p.on ? 'happy' : 'sleep' }) }), h('span.who', p.name), p.id === s.you && !tv ? h('span.chg', '換角色') : null, s.played ? h('span.pts.num', p.tot + ' 分') : null, p.id === s.host && h('span.crown', '房主'), p.bot && h('span.crown.bot', '電腦'))),
         c.isHost && net.hosting && n < 8 && h('button.addbot', { id: 'addbot', onclick: () => { sound.tap(); act({ k: 'bot' }); } }, h('span.plus', '+'), h('span.who', '加電腦'))), c.isHost && net.hosting && n === 1 ? h('button.btn.sm.alt', { id: 'addbots', style: { marginTop: '10px' }, onclick: () => { sound.tap(); for (let i = 0; i < 3; i++) act({ k: 'bot' }); } }, '一個人玩？加 3 位電腦') : n > 1 && !tv ? h('p.small.mid.dim', { style: { marginTop: '6px' } }, '等人的時候，戳戳看其他人') : '');
       if (c.isHost) {
-        kids.push(h('div.row', { style: { margin: '18px 0 8px' } }, h('h2.grow', picking ? '照順序點遊戲' : '選一款開始'), h('button.link', { id: 'party', onclick: () => { picking = picking ? null : []; screen.update(ctx()); } }, picking ? '取消' : '連玩多款')));
-        for (const big of [1, 0]) kids.push(h('h3', { style: { margin: big ? '0 0 8px' : '20px 0 8px' } }, big ? '主打，一場五分鐘以上' : '快玩，熱身或中場'), h('div.games', ORDER.filter((id) => !!META[id].big === !!big).map((id) => {
+        b.append(h('div.row.lb-h', { style: { margin: '18px 0 8px' } }, h('h2.grow', picking ? '照順序點遊戲' : '選一款開始'), h('button.link', { id: 'party', onclick: () => { picking = picking ? null : []; screen.update(ctx()); } }, picking ? '取消' : '連玩多款')));
+        for (const big of [1, 0]) b.append(h('h3', { style: { margin: big ? '0 0 8px' : '20px 0 8px' } }, big ? '主打，一場五分鐘以上' : '快玩，熱身或中場'), h('div.games', ORDER.filter((id) => !!META[id].big === !!big).map((id) => {
           const m = META[id], at = picking?.indexOf(id) ?? -1, few = n < m.min;
           return h('button.card', { id: 'game-' + id, style: { background: m.bg, color: m.fg, opacity: few ? 0.5 : 1 }, onclick: () => {
             if (few) return toast(`${m.name}至少要 ${m.min} 個人，可以加電腦湊人數`);
@@ -234,10 +239,10 @@ function lobby(root) {
           } }, h('h3', m.name), h('span.small', { style: { marginTop: '4px', maxWidth: '100%' } }, m.type), h('span.tag', m.mins), slime({ c: m.c, hat: m.hat }, { face: m.face }), at >= 0 && h('span.pick', at + 1));
         })));
       }
-      kids.push(h('p.small.mid.dim', { id: 'links', style: { marginTop: '18px' } }, linkText()));
-      if (c.isHost && !s.played) kids.push(h('p.small.mid.dim', '房間在你的手機上，玩的時候請讓這個畫面一直開著'));
-      if (!tv) kids.push(h('div.row', { style: { justifyContent: 'center', gap: '26px' } }, c.isHost && s.players.length > 1 && h('button.link.small', { id: 'manage', onclick: () => sheet('管理玩家', ...S.players.filter((p) => p.id !== S.you).map((p) => [p.name + (p.on ? '' : '（離線）'), '.alt', () => manage(p)])) }, '管理玩家'), h('button.link.small', { id: 'leave', onclick: quitRoom }, '離開房間')));
-      body.replaceChildren(...kids); body.scrollTop = keep;
+      a.append(h('p.small.mid.dim', { id: 'links', style: { marginTop: '18px' } }, linkText()));
+      if (c.isHost && !s.played) a.append(h('p.small.mid.dim', '房間在你的手機上，玩的時候請讓這個畫面一直開著'));
+      if (!tv) a.append(h('div.row', { style: { justifyContent: 'center', gap: '26px' } }, c.isHost && s.players.length > 1 && h('button.link.small', { id: 'manage', onclick: () => sheet('管理玩家', ...S.players.filter((p) => p.id !== S.you).map((p) => [p.name + (p.on ? '' : '（離線）'), '.alt', () => manage(p)])) }, '管理玩家'), h('button.link.small', { id: 'leave', onclick: quitRoom }, '離開房間')));
+      body.replaceChildren(...kids); body.scrollTop = keep; b.scrollTop = keepB; b.style.display = b.firstChild ? '' : 'none';
       for (const p of s.players) { const el = body.querySelector(`[data-p="${p.id}"]`); el.looks = looks(p); if (seen && !seen.has(p.id)) { sound.pop(); bounce(el.querySelector('.av')); } }
       seen = new Set(s.players.map((p) => p.id));
       foot.replaceChildren(...(c.isHost
@@ -269,12 +274,12 @@ function intro(root, c) {
   const L = lesson(m, gid, () => { read = true; paint(); });
   const btn = h('button.btn', { id: 'ready', onclick: async () => {
     if (ready) return;
-    btn.disabled = true;
+    btn.disabled = true; full();
     note = (await V.prepare?.()) || '';
     ready = true; store.set('seen', { ...store.get('seen'), [gid]: 1 }); act({ k: 'ready', on: true }); sound.ok(); screen?.update?.(ctx());
   } });
   const nxt = h('button.btn.key', { id: 'tut-next', onclick: () => { sound.tap(); L.next(); } }, '下一步');
-  const force = h('button.btn.sm.alt', { id: 'force', onclick: () => act({ k: 'go' }) }, '直接開始');
+  const force = h('button.btn.sm.alt', { id: 'force', onclick: () => { full(); act({ k: 'go' }); } }, '直接開始');
   // 沒看完：可以跳過；看完或以前看過：直接準備好了
   const paint = () => { btn.disabled = ready; btn.textContent = ready ? '等其他人…' : read ? V.prepareLabel || '準備好了' : '跳過教學'; btn.classList.toggle('alt', !read || ready); btn.classList.toggle('key', read && !ready); nxt.style.display = read || ready ? 'none' : ''; };
   const opts = h('div.optrow');
@@ -286,7 +291,7 @@ function intro(root, c) {
     paintOpts(c);
     const on = c.s.players.filter((p) => p.on), k = on.filter((p) => p.ready).length;
     who.replaceChildren(...on.map((p) => h('span.av' + (p.ready ? '' : '.no'), { svg: slimeSVG(p.c, { hat: p.hat, face: p.ready ? 'joy' : 'sleep' }) })));
-    status.textContent = note || (on.length < m.min ? `還差 ${m.min - on.length} 個人才能開始` : `${k} / ${on.length} 人好了，到齊就開始`);
+    status.textContent = note || (on.length < m.min ? `還差 ${m.min - on.length} 個人才能開始` : `${k} / ${on.length} 人好了` + (size.w > size.h ? '' : '，到齊就開始'));
     paint();
     force.style.display = c.isHost && on.length >= m.min ? '' : 'none';
   } };
@@ -317,7 +322,7 @@ function result(root, c) {
   return { update(c) {
     const nx = c.s.queue[0];
     foot.replaceChildren(...(c.isHost
-      ? [h('button.btn', { id: 'next', onclick: () => act({ k: nx ? 'next' : 'lobby' }) }, nx ? `下一款：${META[nx].name}` : '選下一款'), h('div.row', h('button.btn.alt.grow', { id: 'again', onclick: () => act({ k: 'again' }) }, '再玩一次'), h('button.btn.alt.grow', { onclick: () => act({ k: nx ? 'lobby' : 'podium' }) }, nx ? '回大廳' : '頒獎'))]
+      ? [h('button.btn', { id: 'next', onclick: () => act({ k: nx ? 'next' : 'lobby' }) }, nx ? `下一款：${META[nx].name}` : '選下一款'), h('div.row', h('button.btn.alt.grow', { id: 'again', onclick: () => { full(); act({ k: 'again' }); } }, '再玩一次'), h('button.btn.alt.grow', { onclick: () => act({ k: nx ? 'lobby' : 'podium' }) }, nx ? '回大廳' : '頒獎'))]
       : [h('p.mid.panel', h('b', nx ? `下一款：${META[nx].name}` : `等 ${c.pl(c.s.host).name} 決定下一步`))]));
   } };
 }
@@ -342,4 +347,4 @@ if (/^[A-Z]{4}$/.test(want)) {
   if (tv || (look.name && last?.c === want && Date.now() - last.at < 6 * 3600e3)) enter(want, false);
   else profile(want, false);
 } else home();
-window.__sp = { state: () => S, act, now: () => net?.now(), music }; // 給自動測試用
+window.__sp = { state: () => S, act, now: () => net?.now(), music, room: () => net?.room }; // 給自動測試用

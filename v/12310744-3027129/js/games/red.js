@@ -22,7 +22,7 @@ export default function red(root, c0) {
   let c = c0, awake = null, acc = 0, sentAt = 0, caughtN = -1, foot = 0, stun = 0, wakeAt = 0, base = 0;
   const tap = motion !== 'ok';
   const label = h('span', '終點'), tb = timerBar(), clock = h('span.num', { style: { width: '40px', textAlign: 'right' } });
-  const mon = h('div.monster'), msg = h('div.big', { style: { position: 'absolute', left: 0, right: 0, top: 'min(40vw,190px)' } }), lanes = h('div.lanes');
+  const mon = h('div.monster'), msg = h('div.big', { style: { position: 'absolute', left: 0, right: 0, top: 'min(calc(40*var(--vw)),190px)' } }), lanes = h('div.lanes');
   const sky = h('div.sky', mon, msg, lanes);
   const step = (i) => { if (awake) return hit(); if (i === foot) return; foot = i; if (c.now() > c.g.t0) { acc += 1.15; sound.tick(); } };
   const btns = tap && c0.in && !c0.tv ? h('div.steps', ['左腳', '右腳'].map((t, i) => h('button.btn.alt', { id: 'foot' + i, onpointerdown: (e) => { e.preventDefault(); step(i + 1); } }, t))) : null;

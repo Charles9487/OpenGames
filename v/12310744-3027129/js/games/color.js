@@ -67,7 +67,7 @@ export default function color(root, c0) {
         key = k;
         if (g.phase === 'find') {
           sound.go(); buzz(80); want.style.background = g.target.hex; want.textContent = g.target.name; want.style.color = got.style.color = '#fff'; want.style.textShadow = got.style.textShadow = '0 1px 5px #000a'; got.style.background = '#444'; got.textContent = cam ? '目前瞄準' : '你拍到的';
-          stage.replaceChildren(...(c.in && !c.tv ? [h('h2.mid.pop', `找出「${g.target.name}」！`), duo, view, note, h('div.row', snap, lock), file] : [h('div.center', h('h2', `找出「${g.target.name}」！`), h('span.av.hop', { style: { width: 'min(60vw,40vh)' }, svg: slimeSVG(0, { color: g.target.hex, face: 'joy' }) }), h('p.spec', '大家正在滿屋子找'))]));
+          stage.replaceChildren(...(c.in && !c.tv ? [h('h2.mid.pop', `找出「${g.target.name}」！`), duo, view, note, h('div.row', snap, lock), file] : [h('div.center', h('h2', `找出「${g.target.name}」！`), h('span.av.hop', { style: { width: 'min(calc(60*var(--vw)),calc(40*var(--vh)))' }, svg: slimeSVG(0, { color: g.target.hex, face: 'joy' }) }), h('p.spec', '大家正在滿屋子找'))]));
           if (cam) video.play().catch(() => {});
         } else {
           const rows = g.ps.map((p) => [p, g.shots[p]]).sort((a, b) => (b[1]?.pts ?? -1) - (a[1]?.pts ?? -1));

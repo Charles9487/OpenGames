@@ -12,7 +12,8 @@ export const STAGE = [
   { name: '果凍工廠', tip: '最基本的場地，先炸箱子撿道具。' }, { name: '傳送樂園', tip: '踩進圓洞會從另一個洞出來。' }, { name: '捉迷藏草原', tip: '躲進草叢，別人就看不到你。' },
   { name: '輸送帶倉庫', tip: '黃色箭頭會推著你走。' }, { name: '火力全開', tip: '大家一開始就有三顆彈和超強火力。' },
 ];
-export const size = (n) => (n <= 5 ? [9, 11] : n <= 8 ? [11, 13] : [13, 15]);
+/** 場地是橫的，手機橫拿剛好放滿 */
+export const size = (n) => (n <= 5 ? [11, 9] : n <= 8 ? [13, 11] : [15, 13]);
 export const spawns = (W, H, n) => { const a = [[0, 0], [W - 1, H - 1], [W - 1, 0], [0, H - 1], [(W - 1) / 2, 0], [(W - 1) / 2, H - 1], [0, (H - 1) / 2], [W - 1, (H - 1) / 2]].map(([x, y]) => [Math.round(x / 2) * 2, Math.round(y / 2) * 2]); const mid = []; for (let y = 2; y < H - 1; y += 4) for (let x = 2; x < W - 1; x += 4) mid.push([x, y]); return [...a, ...mid, ...a].slice(0, n); };
 
 function build(R, g) {
