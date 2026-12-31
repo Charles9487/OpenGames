@@ -1,4 +1,6 @@
-// 小工具：建立元素、史萊姆插圖、音效、震動
+// 小工具：建立元素、音效、震動。角色插圖在 chars.js
+import { slimeSVG, COLORS } from './chars.js';
+
 export function h(sel, props, ...kids) {
   const [name, id] = sel.split('#'), [tag, ...cls] = name.split('.');
   const el = document.createElement(tag || 'div');
@@ -17,64 +19,13 @@ export function h(sel, props, ...kids) {
   return el;
 }
 
-export const COLORS = ['#35c98a', '#ff5563', '#3b86ff', '#ffb300', '#9b59ff', '#ff78c2', '#00b3c2', '#ff8427', '#96603c', '#6d7890', '#9ccc22', '#2c2145'];
-export const HATS = 8;
-
-const mix = (hex, to, k) => {
-  const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
-  const c = (s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k);
-  return '#' + ((1 << 24) | (c(16) << 16) | (c(8) << 8) | c(0)).toString(16).slice(1);
-};
-
-const EYES = {
-  back: () => '',
-  happy: (x) => `<circle cx="${x}" cy="50" r="8.5" fill="#fff"/><circle cx="${x + 1.5}" cy="51" r="5" fill="#1c1430"/><circle cx="${x + 3.4}" cy="48.8" r="1.7" fill="#fff"/>`,
-  worry: (x) => `<circle cx="${x}" cy="50" r="9" fill="#fff"/><circle cx="${x}" cy="53" r="3.6" fill="#1c1430"/>`,
-  panic: (x) => `<circle cx="${x}" cy="49" r="11" fill="#fff"/><circle cx="${x}" cy="49" r="2.6" fill="#1c1430"/>`,
-  sleep: (x) => `<path d="M${x - 8} 51q8 7 16 0" fill="none" stroke="#1c1430" stroke-width="3.4" stroke-linecap="round"/>`,
-  dead: (x) => `<path d="M${x - 6} 45l12 12m0-12l-12 12" stroke="#1c1430" stroke-width="3.8" stroke-linecap="round"/>`,
-  sly: (x) => `<path d="M${x - 9} 47h18a9 9 0 0 1-18 0z" fill="#fff"/><circle cx="${x + 2}" cy="50.4" r="3.4" fill="#1c1430"/>`,
-  joy: (x) => `<path d="M${x - 8} 53q8-11 16 0" fill="none" stroke="#1c1430" stroke-width="3.8" stroke-linecap="round"/>`,
-};
-const MOUTH = {
-  back: ' ',
-  happy: '<path d="M42 62q8 8 16 0" fill="none" stroke="#1c1430" stroke-width="3.2" stroke-linecap="round"/>',
-  worry: '<path d="M43 67q7-7 14 0" fill="none" stroke="#1c1430" stroke-width="3.2" stroke-linecap="round"/>',
-  panic: '<ellipse cx="50" cy="69" rx="6.5" ry="8" fill="#1c1430"/>',
-  sleep: '<ellipse cx="50" cy="66" rx="3.4" ry="4" fill="#1c1430"/>',
-  dead: '<path d="M42 68h16" stroke="#1c1430" stroke-width="3.2" stroke-linecap="round"/>',
-  sly: '<path d="M43 64q10 5 15-2" fill="none" stroke="#1c1430" stroke-width="3.2" stroke-linecap="round"/>',
-  joy: '<path d="M40 60h20a10 11 0 0 1-20 0z" fill="#1c1430"/><path d="M45 68a10 11 0 0 0 10 0q-5-5-10 0z" fill="#ff6b81"/>',
-};
-const HAT = [
-  '',
-  '<path d="M50 17C48 5 57-3 70-3 71 9 63 17 50 17z" fill="#2fa84f"/><path d="M50 18Q55 7 66 1" fill="none" stroke="#1c7a36" stroke-width="2"/>',
-  '<path d="M31 18l-4-23 13 9 10-14 10 14 13-9-4 23z" fill="#ffc928"/><path d="M31 18l-1-6h40l-1 6z" fill="#e39a00"/><circle cx="50" cy="8" r="3.4" fill="#ff4d6d"/>',
-  '<path d="M50 9L30-3v22zM50 9l20-12v22z" fill="#ff4d8d"/><circle cx="50" cy="9" r="5.5" fill="#c9205f"/>',
-  '<path d="M28 17Q28-10 50-10T72 17z" fill="#3a2fd0"/><rect x="20" y="13" width="60" height="7" rx="3.5" fill="#251c94"/>',
-  '<path d="M50-16L33 17h34z" fill="#ff5a3c"/><path d="M42-1l17 7M37 9l24 9" stroke="#ffe27a" stroke-width="4"/><circle cx="50" cy="-15" r="5" fill="#ffe27a"/>',
-  '<path d="M24 25Q14 2 20-6q14 4 20 22zM76 25Q86 2 80-6q-14 4-20 22z" fill="#fff"/><path d="M25 17Q19 4 22 0q8 4 12 14zM75 17Q81 4 78 0q-8 4-12 14z" fill="#ffb3c7"/>',
-  '<ellipse cx="50" cy="13" rx="27" ry="7" fill="#f7f2e8"/><path d="M30 12c-11-3-8-20 5-18 3-9 27-9 30 0 13-2 16 15 5 18z" fill="#fff"/>',
-];
-
-// 深色史萊姆的嘴巴改用淺色，不然看不見
-const dark = (base, svg) => (parseInt(base.slice(3, 5), 16) < 0x40 && parseInt(base.slice(1, 3), 16) < 0x40 ? svg.replaceAll('#1c1430', '#e9dcff') : svg);
-
-let uid = 0;
-/** face: happy worry panic sleep dead sly joy */
-export function slimeSVG(c = 0, { hat = 0, face = 'happy', color } = {}) {
-  const base = color || COLORS[c] || COLORS[0], id = 's' + ++uid;
-  const eye = EYES[face] || EYES.happy;
-  return `<svg class="slime" viewBox="0 -20 100 112" aria-hidden="true"><defs><clipPath id="${id}"><path d="M50 14C70 14 85 36 91 58 97 82 84 88 50 88S3 82 9 58C15 36 30 14 50 14z"/></clipPath></defs>
-<g clip-path="url(#${id})"><rect x="0" y="0" width="100" height="92" fill="${base}"/><path d="M0 60Q24 86 58 82T100 44V92H0z" fill="${mix(base, '#1c1430', 0.2)}"/><ellipse cx="34" cy="30" rx="11" ry="6" transform="rotate(-38 34 30)" fill="${mix(base, '#ffffff', 0.62)}"/><circle cx="23" cy="43" r="3" fill="${mix(base, '#ffffff', 0.62)}"/></g>
-${eye(36)}${eye(64)}${dark(base, MOUTH[face] || MOUTH.happy)}${HAT[hat] || ''}</svg>`;
-}
+export { slimeSVG, COLORS };
 export const slime = (p, o = {}) => h('span.av', { svg: slimeSVG(p?.c, { hat: p?.hat, ...o }) });
 
 // ---- 音效：全部用程式合成，不需要下載 ----
 let ac = null, muted = localStorage.getItem('sp-mute') === '1';
 export const sound = {
-  get muted() { return muted; },
+  get muted() { return muted; }, get ctx() { return ac; },
   toggle() { muted = !muted; localStorage.setItem('sp-mute', muted ? '1' : '0'); return muted; },
   unlock() {
     const C = window.AudioContext || window.webkitAudioContext;

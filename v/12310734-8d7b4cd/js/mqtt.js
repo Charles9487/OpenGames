@@ -27,7 +27,7 @@ export class Mqtt {
     ws.onclose = () => {
       clearTimeout(slow); if (this.ws !== ws) return;
       clearInterval(this.beat); this.set(false);
-      if (!this.dead) clearTimeout(this.timer), this.timer = setTimeout(() => this.open(), Math.min(8000, 500 * 2 ** this.tries++));
+      if (!this.dead) clearTimeout(this.timer), this.timer = setTimeout(() => this.open(), this.tries > 7 ? 45000 : Math.min(8000, 500 * 2 ** this.tries++));
     };
   }
   set(v) { if (this.up !== v) { this.up = v; this.onStatus(v); } }
