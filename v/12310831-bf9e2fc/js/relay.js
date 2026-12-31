@@ -137,6 +137,7 @@ export function host(code, hello, on) {
       const same = events.find((e) => e.m === m || JSON.stringify(e.m) === JSON.stringify(m)); if (same) same.to.push(pid); else events.push({ m, to: [pid] });
       room.dirty();
     },
+    spot: (pid) => spots[pid], // 規則偶爾要知道人在哪裡（果凍大王追人）
     changed() { if (!flushing && !dead) { flushing = true; setTimeout(flush, 40); } },
   };
   const room = new Room(code, env, snap);
