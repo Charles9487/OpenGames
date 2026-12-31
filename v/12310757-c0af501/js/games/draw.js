@@ -67,7 +67,7 @@ export default function draw(root, c0) {
       }
       if (g.phase === 'vote') {
         if (fresh) { sound.alarm(); mine = []; live = null; }
-        board.style.maxHeight = board.style.maxWidth = '36vh'; paint();
+        board.style.maxHeight = board.style.maxWidth = 'calc(36*var(--vh))'; paint();
         stage.replaceChildren(h('div.scroll.stackv', { style: { paddingTop: 0 } }, h('h2.mid', '誰是內鬼？'), board, h('p.mid.small', c.in ? `先討論再投，投完可以改。${g.voted.length} / ${g.ps.length} 人投了` : `${g.voted.length} / ${g.ps.length} 人投了`),
           h('div.votes', g.ps.map((id) => { const p = c.pl(id); return h('button.vote' + (g.myVote === id ? '.on' : ''), { 'data-pid': id, disabled: id === c.you || !c.in, onclick: () => { sound.tap(); c.act({ k: 'vote', pid: id }); } }, slime(p), h('div', p.name)); }))));
       }
@@ -76,7 +76,7 @@ export default function draw(root, c0) {
         stage.replaceChildren(h('div.center', slime(p, { face: 'panic' }), h('h2', g.opts ? '你被抓到了！' : `${p.name} 就是內鬼！`), h('p', g.opts ? '猜中題目就能翻盤' : '他正在猜題目，猜中就翻盤'), g.opts && h('div.opts', { style: { gridTemplateColumns: '1fr 1fr' } }, g.opts.map((w) => h('button.btn.alt', { 'data-w': w, onclick: () => c.act({ k: 'guess', w }) }, w)))));
       }
       if (g.phase === 'reveal' && fresh) {
-        const p = c.pl(g.fake); board.style.maxHeight = board.style.maxWidth = '34vh'; paint(); sound.go();
+        const p = c.pl(g.fake); board.style.maxHeight = board.style.maxWidth = 'calc(34*var(--vh))'; paint(); sound.go();
         const t = { escape: `沒抓到！內鬼是 ${p.name}`, guessed: `${p.name} 猜中了，內鬼翻盤！`, caught: `抓到了！內鬼是 ${p.name}` }[g.outcome];
         stage.replaceChildren(h('div.scroll.stackv', { style: { paddingTop: 0 } }, h('h2.mid', t), board, h('p.mid', '題目是 ', h('b', { style: { fontSize: '26px' } }, g.word), g.guess && g.outcome === 'caught' ? `，內鬼猜「${g.guess}」` : ''),
           h('div.votes', g.ps.map((id) => { const q = c.pl(id), v = Object.entries(g.votes || {}).filter(([, t]) => t === id).map(([a]) => c.pl(a).name); return h('div.vote' + (id === g.fake ? '.on' : ''), slime(q, { face: id === g.fake ? 'sly' : 'happy' }), h('div', q.name), h('div.small', v.length ? `${v.length} 票` : '')); }))));
