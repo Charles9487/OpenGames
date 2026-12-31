@@ -17,9 +17,10 @@ export const GAMES = { night, trip, kart, blast, slap, micro, pop, kitchen, draw
 
 const MAX_PLAYERS = 20;
 const COLORS = 12;
-const HATS = 8;
+const LOOKS = 19; // 角色數，跟 js/chars.js 的編號一致
 const HOST_GRACE = 12000;       // 房主斷線多久後換人
 const FORGET_AFTER = 20 * 60000; // 離線多久後從名單移除
+const BOT_NAMES = ['豆花', '貢丸', '滷蛋', '珍奶', '米血', '仙草', '芋圓', '蔥油餅', '雞排', '鳳梨酥', '太陽餅', '麻糬'];
 const PARTY_POINTS = [5, 4, 3, 2, 2];
 
 // 頒獎稱號：[統計項目, 稱號, 至少要多少]。照順序找最高的人，一人一個。
@@ -55,6 +56,8 @@ export class Room {
   }
   on(pid) { return !!this.s.players[pid]?.on; }
   online() { return Object.values(this.s.players).filter((p) => p.on && !p.tv).map((p) => p.id); }
+  /** 在線的真人 */
+  humans() { return this.online().filter((id) => !this.s.players[id].bot); }
   event(obj, except) {
     for (const p of Object.values(this.s.players)) if (p.on && p.id !== except) this.env.send(p.id, { t: 'e', ...obj });
   }
@@ -102,13 +105,13 @@ export class Room {
     let pid = this.s.tokens[token];
     if (pid && this.s.players[pid]) {
       const p = this.s.players[pid];
-      p.on = true; p.off = 0; p.name = cleanName(name ?? p.name);
+      p.on = true; p.off = 0; p.name = cleanName(name ?? p.name); if (!p.tv) this.setLook(pid, { c, hat });
     } else {
       if (Object.values(this.s.players).filter((p) => !p.tv).length >= MAX_PLAYERS && !tv) return { err: 'full' };
       pid = 'p' + (++this.s.seq);
       this.s.tokens[token] = pid;
       this.s.players[pid] = {
-        id: pid, name: tv ? '大螢幕' : cleanName(name), c: 0, hat: int(hat, HATS),
+        id: pid, name: tv ? '大螢幕' : cleanName(name), c: 0, hat: int(hat, LOOKS),
         on: true, off: 0, tot: 0, ready: false, tv: !!tv,
       };
       this.setColor(pid, int(c, COLORS));
@@ -119,8 +122,20 @@ export class Room {
     return { pid };
   }
 
+  usedColors(pid) { return new Set(Object.values(this.s.players).filter((p) => p.id !== pid && !p.tv).map((p) => p.c)); }
+
+  /** 換角色和顏色。顏色先選先贏，已經有人用就維持原本的；全部用完才可以重複。遊戲進行中不換顏色 */
+  setLook(pid, { c, hat }) {
+    const p = this.s.players[pid];
+    if (Number.isInteger(hat)) p.hat = int(hat, LOOKS);
+    if (!Number.isInteger(c) || c < 0 || c >= COLORS || this.s.phase === 'play') return;
+    const used = this.usedColors(pid);
+    if (!used.has(c) || used.size >= COLORS) p.c = c;
+  }
+
+  /** 剛進房間：想要的顏色有人用了，就給下一個空的 */
   setColor(pid, want) {
-    const used = new Set(Object.values(this.s.players).filter((p) => p.id !== pid && !p.tv).map((p) => p.c));
+    const used = this.usedColors(pid);
     let c = want;
     for (let i = 0; i < COLORS && used.has(c); i++) c = (c + 1) % COLORS;
     this.s.players[pid].c = c;
@@ -138,7 +153,7 @@ export class Room {
   drop(pid) {
     delete this.s.players[pid];
     for (const [t, id] of Object.entries(this.s.tokens)) if (id === pid) delete this.s.tokens[t];
-    if (this.s.host === pid) this.s.host = this.online()[0] || null;
+    if (this.s.host === pid) this.s.host = this.humans()[0] || null;
   }
 
   // ---- 玩家動作 ----
@@ -148,8 +163,7 @@ export class Room {
     const host = pid === this.s.host;
     switch (m.k) {
       case 'look':
-        if (Number.isInteger(m.c) && this.s.phase !== 'play') this.setColor(pid, int(m.c, COLORS));
-        if (Number.isInteger(m.hat)) p.hat = int(m.hat, HATS);
+        this.setLook(pid, m);
         if (typeof m.name === 'string') p.name = cleanName(m.name);
         break;
       case 'ready':
@@ -162,8 +176,15 @@ export class Room {
         if (this.s.phase === 'play') { this.s.players[m.pid].on = false; GAMES[this.s.gid].gone?.(this, this.s.g, m.pid); }
         this.drop(m.pid);
         break;
+      case 'bot': { // 加入一位電腦成員（由房主的手機操作）
+        if (!host || this.s.phase === 'play' || this.online().length >= 8) return;
+        const all = Object.values(this.s.players), free = BOT_NAMES.filter((n) => !all.some((q) => q.name === n)), id = 'p' + (++this.s.seq);
+        this.s.players[id] = { id, name: free.length ? this.pick(free) : '電腦' + this.s.seq, c: 0, hat: 8 + this.int(LOOKS - 8), on: true, off: 0, tot: 0, ready: true, tv: false, bot: 1 };
+        this.setColor(id, this.int(COLORS));
+        break;
+      }
       case 'host':
-        if (host && this.on(m.pid) && !this.s.players[m.pid].tv) this.s.host = m.pid;
+        if (host && this.on(m.pid) && !this.s.players[m.pid].tv && !this.s.players[m.pid].bot) this.s.host = m.pid;
         break;
       case 'open': // 選好遊戲，先看規則
         if (!host || this.s.phase === 'play') return;
@@ -215,7 +236,7 @@ export class Room {
     const gid = this.s.queue.shift();
     if (!gid) { this.s.phase = 'podium'; this.award(); return; }
     this.s.gid = gid; this.s.g = null; this.s.last = null; this.s.phase = 'intro';
-    for (const p of Object.values(this.s.players)) p.ready = false;
+    for (const p of Object.values(this.s.players)) p.ready = !!p.bot;
   }
 
   checkReady() {
@@ -236,14 +257,14 @@ export class Room {
     let t = Infinity;
     if (this.s.phase === 'play' && this.s.g) t = GAMES[this.s.gid].wake?.(this, this.s.g) ?? this.s.g.until ?? Infinity;
     const h = this.s.players[this.s.host];
-    if (h && !h.on && this.online().length) t = Math.min(t, h.off + HOST_GRACE);
+    if (h && !h.on && this.humans().length) t = Math.min(t, h.off + HOST_GRACE);
     return t;
   }
 
   wake() {
     const now = this.now();
     const h = this.s.players[this.s.host];
-    if ((!h || !h.on) && this.online().length && (!h || now >= h.off + HOST_GRACE)) this.s.host = this.online()[0];
+    if ((!h || !h.on) && this.humans().length && (!h || now >= h.off + HOST_GRACE)) this.s.host = this.humans()[0];
     for (const p of Object.values(this.s.players)) if (!p.on && now - p.off > FORGET_AFTER) this.drop(p.id);
     if (this.s.phase === 'play' && this.s.g) {
       const g = this.s.g;
@@ -260,7 +281,7 @@ export class Room {
     const s = this.s;
     return {
       t: 's', now: this.now(), code: s.code, phase: s.phase, host: s.host, you: pid,
-      players: Object.values(s.players).filter((p) => !p.tv).map((p) => ({ id: p.id, name: p.name, c: p.c, hat: p.hat, on: p.on, tot: p.tot, ready: p.ready })),
+      players: Object.values(s.players).filter((p) => !p.tv).map((p) => ({ id: p.id, name: p.name, c: p.c, hat: p.hat, on: p.on, tot: p.tot, ready: p.ready, ...(p.bot ? { bot: 1 } : {}) })),
       gid: s.gid, opt: s.opts?.[s.gid] || {}, queue: s.queue, last: s.last, played: s.played, awards: s.phase === 'podium' ? s.awards : null,
       g: s.phase === 'play' && s.g ? GAMES[s.gid].view(this, s.g, pid) : null,
     };

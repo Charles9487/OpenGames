@@ -66,7 +66,7 @@ export default function slap(root, c0) {
 
   const stop = loop(() => {
     const g = c.g; if (!g) return; const now = c.now(); if (g.phase === 'act') { action(); if (ui) { ui.btn.disabled = true; } } if (g.phase === 'play') { deal(g.card, now); if (ui) { const mine = g.turn === c.you, can = mine && (!g.card || now > g.card.at + 640); const t = mine ? '換你翻牌' : `${c.pl(g.turn)?.name ?? ''} 翻牌中`; if (ui.btn.textContent !== t) ui.btn.textContent = t; ui.btn.disabled = !can; if (mine && ui.tn !== g.card?.n) { ui.tn = g.card?.n; buzz(15); } const pn = g.pile ? `牌堆 ${g.pile} 張` : ''; if (ui.n.textContent !== pn) ui.n.textContent = pn; if (ui.mt && performance.now() > ui.mt) { ui.mt = 0; ui.msg.textContent = ''; } } }
-    const left = g.until - now; if (['rule', 'ready', 'show'].includes(g.phase)) clk.textContent = secs(left); else clk.textContent = ''; bar(tb, ['play', 'res', 'act'].includes(g.phase) ? 1 - (now - g.t0) / 130000 : 1);
+    const left = g.until - now; if (['rule', 'ready', 'show'].includes(g.phase)) clk.textContent = secs(left); else clk.textContent = ''; bar(tb, ['play', 'res', 'act'].includes(g.phase) ? 1 - (now - g.t0) / 95000 : 1);
   });
   return {
     event(m, x) { c = x; if (m.k === 'oops') { const me = m.pid === c.you; say(me ? (m.side ? '拍錯邊！拿 2 張' : '拍錯了！拿 2 張') : `${c.pl(m.pid).name} 拍錯，拿 2 張`, 'h-bad'); if (me) { sound.bad(); buzz([60, 40, 60]); } } },

@@ -10,7 +10,7 @@ export const ACT = {
   monkey: { n: '學猴子叫', d: '邊叫邊抓癢', m: 'vote' }, year: { n: '新年快樂', d: '站起來大喊「新年快樂」', m: 'vote' }, nose: { n: '摸鼻子', d: '摸右邊那個人的鼻子', m: 'vote' }, boss: { n: '老闆！', d: '大喊「老闆，再來一碗」', m: 'vote' }, pose: { n: '最帥姿勢', d: '擺出你最帥的姿勢，停住', m: 'vote' }, laugh: { n: '反派大笑', d: '用反派的聲音笑三聲', m: 'vote' }, heart: { n: '比愛心', d: '對左邊的人比愛心，要看著對方', m: 'vote' }, duck: { n: '學鴨子', d: '蹲著走兩步，邊走邊叫', m: 'vote' }, cry: { n: '假哭', d: '哭給大家看，越慘越好', m: 'vote' }, five: { n: '擊掌', d: '跟兩個人擊掌，再坐好', m: 'vote' }, slow: { n: '慢動作', d: '用慢動作假裝中彈', m: 'vote' }, news: { n: '主播上身', d: '用播新聞的語氣介紹你旁邊的人', m: 'vote' },
 };
 export const NAMES = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-const HAND = 9, SHOWN = 280, GAP = 620, WAIT = 2300, FAST = 120, MAXR = 130000, PT = [6, 4, 3, 2, 1, 0];
+const HAND = 8, SHOWN = 280, GAP = 620, WAIT = 2300, FAST = 120, MAXR = 95000, PT = [6, 4, 3, 2, 1, 0];
 export const callAt = (rules, i) => { const k = (i * (rules.includes('two') ? 2 : 1)) % 13; return rules.includes('back') ? 13 - k : k + 1; };
 /** 這張牌該不該拍 */
 export function should(rules, c, p1, p2) { if (!c) return false; if (c.v === 0) return true; if (rules.includes('spade') && c.s === 0) return false; return c.v === c.call || (rules.includes('pair') && p1?.v === c.v) || (rules.includes('sand') && p2?.v === c.v) || (rules.includes('ten') && !!p1?.v && p1.v + c.v === 10); }
